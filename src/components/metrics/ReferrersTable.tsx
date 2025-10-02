@@ -1,0 +1,304 @@
+import FilterLink from '@/components/common/FilterLink';
+import Favicon from '@/components/common/Favicon';
+import { useMessages, useNavigation } from '@/components/hooks';
+import MetricsTable, { MetricsTableProps } from './MetricsTable';
+import FilterButtons from '@/components/common/FilterButtons';
+import thenby from 'thenby';
+import { GROUPED_DOMAINS } from '@/lib/constants';
+import { Flexbox, Icon, Text, Button, Icons } from 'react-basics';
+import { useState, useEffect } from 'react';
+import styles from './ReferrersTable.module.css';
+
+export interface ReferrersTableProps extends MetricsTableProps {
+  allowFilter?: boolean;
+  defaultView?: string;
+}
+
+export function ReferrersTable({
+  allowFilter,
+  defaultView = 'referrer',
+  ...props
+}: ReferrersTableProps) {
+  const {
+    router,
+    renderUrl,
+    query: { view },
+  } = useNavigation();
+  const { formatMessage, labels } = useMessages();
+  const [expandedDomains, setExpandedDomains] = useState<Set<string>>(new Set());
+  const [internalView, setInternalView] = useState(defaultView);
+
+  // view가 URL에 있으면 우선 사용, 없으면 defaultView 사용
+  const currentView = view === 'referrer' || view === 'domain-grouped' ? view : internalView;
+
+  // defaultView가 변경되면 내부 상태도 업데이트
+  useEffect(() => {
+    if (!view || (view !== 'referrer' && view !== 'domain-grouped')) {
+      setInternalView(defaultView);
+    }
+  }, [view, defaultView]);
+
+  const handleSelect = (key: any) => {
+    setInternalView(key);
+    router.push(renderUrl({ view: key }), { scroll: false });
+  };
+
+  const buttons = [
+    {
+      label: formatMessage(labels.all),
+      key: 'referrer',
+    },
+    {
+      label: formatMessage(labels.domain),
+      key: 'domain-grouped',
+    },
+  ];
+
+  // 리퍼러 문자열에서 도메인 추출
+  const extractDomain = (referrer: string) => {
+    if (!referrer) return null;
+
+    // "domain1 → domain2/path" 형식에서 첫 번째 도메인 추출
+    if (referrer.includes(' → ')) {
+      return referrer.split(' → ')[0].trim();
+    }
+
+    // 일반 도메인 추출
+    const match = referrer.match(/^([^/]+)/);
+    return match ? match[1] : referrer;
+  };
+
+  // 도메인별로 데이터 그룹화
+  const groupByDomain = (data: any[]) => {
+    const domainGroups: { [key: string]: { items: any[]; total: number; bounceRate: number } } = {};
+
+    data.forEach(item => {
+      const { x: referrer, y: count } = item;
+      const domain = extractDomain(referrer);
+      const key = domain || '(direct)';
+
+      if (!domainGroups[key]) {
+        domainGroups[key] = { items: [], total: 0, bounceRate: 0 };
+      }
+
+      domainGroups[key].items.push(item);
+      domainGroups[key].total += count;
+    });
+
+    // 각 도메인의 평균 이탈율 계산
+    Object.keys(domainGroups).forEach(domain => {
+      const group = domainGroups[domain];
+      const validItems = group.items.filter(item => typeof item.bounce_rate === 'number');
+      if (validItems.length > 0) {
+        const totalBounceRate = validItems.reduce(
+          (sum, item) => sum + item.bounce_rate * item.y,
+          0,
+        );
+        const totalVisitors = validItems.reduce((sum, item) => sum + item.y, 0);
+        group.bounceRate = totalVisitors > 0 ? totalBounceRate / totalVisitors : 0;
+      }
+    });
+
+    return domainGroups;
+  };
+
+  const toggleDomain = (domain: string) => {
+    setExpandedDomains(prev => {
+      const newSet = new Set(prev);
+      if (newSet.has(domain)) {
+        newSet.delete(domain);
+      } else {
+        newSet.add(domain);
+      }
+      return newSet;
+    });
+  };
+
+  const renderLink = data => {
+    const { x: referrer } = data;
+
+    if (view === 'grouped') {
+      if (referrer === '_other') {
+        return `(${formatMessage(labels.other)})`;
+      } else {
+        return (
+          <Flexbox alignItems="center" gap={10}>
+            <Favicon domain={referrer} />
+            {GROUPED_DOMAINS.find(({ domain }) => domain === referrer)?.name}
+          </Flexbox>
+        );
+      }
+    }
+
+    // 도메인 그룹화 뷰일 때
+    if (currentView === 'domain-grouped') {
+      // 도메인 행인 경우
+      if (data.isDomain) {
+        const isExpanded = expandedDomains.has(data.domain);
+        return (
+          <Flexbox alignItems="center" gap={10} justifyContent="space-between">
+            <Flexbox alignItems="center" gap={10} style={{ flex: 1 }}>
+              <FilterLink
+                id="referrer"
+                value={data.domain}
+                label={
+                  <Flexbox alignItems="center" gap={10}>
+                    <Favicon domain={data.domain === '(direct)' ? null : data.domain} />
+                    <Text style={{ fontWeight: 'bold' }}>
+                      {data.domain === '(direct)' ? formatMessage(labels.none) : data.domain}
+                    </Text>
+                  </Flexbox>
+                }
+              />
+              {data.domain !== '(direct)' && (
+                <a
+                  href={`https://${data.domain}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    color: 'inherit',
+                    textDecoration: 'none',
+                    cursor: 'pointer',
+                  }}
+                  onClick={e => e.stopPropagation()}
+                >
+                  <Icon size="sm">
+                    <Icons.External />
+                  </Icon>
+                </a>
+              )}
+            </Flexbox>
+            <Button
+              variant="quiet"
+              onClick={e => {
+                e.stopPropagation();
+                toggleDomain(data.domain);
+              }}
+            >
+              <Icon size="sm" rotate={isExpanded ? 90 : 0}>
+                <Icons.ArrowRight />
+              </Icon>
+            </Button>
+          </Flexbox>
+        );
+      }
+      // 하위 항목인 경우
+      else {
+        return (
+          <div className={styles.subItem}>
+            <FilterLink id="referrer" value={referrer} label={referrer}>
+              <Favicon domain={extractDomain(referrer)} />
+            </FilterLink>
+          </div>
+        );
+      }
+    }
+
+    // 기본 뷰
+    const domain = extractDomain(referrer);
+    const displayLabel = !referrer ? formatMessage(labels.none) : referrer;
+
+    return (
+      <FilterLink
+        id="referrer"
+        value={referrer}
+        externalUrl={domain ? `https://${domain}` : undefined}
+        label={displayLabel}
+      >
+        <Favicon domain={domain} />
+      </FilterLink>
+    );
+  };
+
+  const getDomain = (x: string) => {
+    for (const { domain, match } of GROUPED_DOMAINS) {
+      if (Array.isArray(match) ? match.some(str => x.includes(str)) : x.includes(match)) {
+        return domain;
+      }
+    }
+    return '_other';
+  };
+
+  const groupedFilter = (data: any[]) => {
+    const groups = { _other: 0 };
+
+    for (const { x, y } of data) {
+      const domain = getDomain(x);
+      if (!groups[domain]) {
+        groups[domain] = 0;
+      }
+      groups[domain] += +y;
+    }
+
+    return Object.keys(groups)
+      .map((key: any) => ({ x: key, y: groups[key] }))
+      .sort(thenby.firstBy('y', -1));
+  };
+
+  // 도메인 그룹화 뷰를 위한 데이터 필터
+  const domainGroupedFilter = (data: any[]) => {
+    const grouped = groupByDomain(data);
+    const result = [];
+
+    // 도메인별로 정렬 (방문자 수 기준)
+    const sortedDomains = Object.entries(grouped).sort(([, a], [, b]) => b.total - a.total);
+
+    sortedDomains.forEach(([domain, group]) => {
+      // 도메인 행 추가
+      result.push({
+        x: domain,
+        y: group.total,
+        bounce_rate: group.bounceRate,
+        isDomain: true,
+        domain,
+      });
+
+      // 해당 도메인이 확장되어 있으면 하위 항목들 추가
+      if (expandedDomains.has(domain)) {
+        // 하위 항목들도 방문자 수로 정렬
+        const sortedItems = group.items.sort((a, b) => b.y - a.y);
+        sortedItems.forEach(item => {
+          result.push({
+            ...item,
+            isDomain: false,
+            parentDomain: domain,
+          });
+        });
+      }
+    });
+
+    return result;
+  };
+
+  return (
+    <>
+      <MetricsTable
+        {...props}
+        title={formatMessage(labels.referrers)}
+        type="referrer"
+        metric={formatMessage(labels.visitors)}
+        dataFilter={
+          currentView === 'grouped'
+            ? groupedFilter
+            : currentView === 'domain-grouped'
+            ? domainGroupedFilter
+            : undefined
+        }
+        renderLabel={renderLink}
+      >
+        {allowFilter && (
+          <FilterButtons
+            key={currentView}
+            items={buttons}
+            selectedKey={currentView}
+            onSelect={handleSelect}
+          />
+        )}
+      </MetricsTable>
+    </>
+  );
+}
+
+export default ReferrersTable;

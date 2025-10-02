@@ -1,0 +1,246 @@
+.modalWrapper {
+  background: var(--base50);
+  border-radius: 8px;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.15);
+  max-width: 800px;
+  max-height: 80vh;
+  width: 90%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--base300);
+}
+
+.modalContent {
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+}
+
+.header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 20px;
+  border-bottom: 1px solid var(--base300);
+  background: var(--base100);
+}
+
+.title {
+  font-size: 1.25rem;
+  font-weight: 600;
+  color: var(--base900);
+}
+
+.visitorInfo {
+  padding: 20px;
+  background: var(--base100);
+  border-bottom: 1px solid var(--base300);
+}
+
+.infoRow {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.infoRow:last-child {
+  margin-bottom: 0;
+}
+
+.label {
+  font-weight: 500;
+  color: var(--base600);
+  min-width: 100px;
+}
+
+.value {
+  color: var(--base900);
+}
+
+.pathSection {
+  flex: 1;
+  overflow-y: auto;
+  padding: 20px;
+  min-height: 0;
+  background: var(--base50);
+}
+
+.sectionTitle {
+  font-weight: 600;
+  margin-bottom: 20px;
+  color: var(--base900);
+}
+
+.loadingContainer {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 40px;
+}
+
+.pathTimeline {
+  position: relative;
+}
+
+.timelineItem {
+  display: flex;
+  gap: 16px;
+  margin-bottom: 24px;
+  position: relative;
+}
+
+.timelineItem:last-child {
+  margin-bottom: 0;
+}
+
+.timelineMarker {
+  position: relative;
+  flex-shrink: 0;
+  width: 20px;
+}
+
+.markerDot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--primary400);
+  border: 2px solid var(--base100);
+  box-shadow: 0 0 0 1px var(--primary400);
+  position: absolute;
+  left: 4px;
+  top: 4px;
+}
+
+.markerLine {
+  position: absolute;
+  left: 9px;
+  top: 20px;
+  width: 2px;
+  height: calc(100% + 24px);
+  background: var(--base300);
+}
+
+.timelineContent {
+  flex: 1;
+  padding-bottom: 8px;
+}
+
+.pageInfo {
+  margin-bottom: 8px;
+}
+
+.pageTitle {
+  font-weight: 600;
+  color: var(--base900);
+  font-size: 0.95rem;
+  margin-bottom: 4px;
+}
+
+.pageUrl {
+  color: var(--primary400);
+  font-size: 0.9rem;
+  font-family: monospace;
+}
+
+.timeInfo {
+  display: flex;
+  gap: 16px;
+  margin-bottom: 8px;
+  font-size: 0.85rem;
+}
+
+.visitTime {
+  color: var(--base600);
+}
+
+.stayTime {
+  color: var(--base700);
+  font-weight: 500;
+}
+
+.referrer {
+  font-size: 0.85rem;
+  color: var(--base700);
+  margin-top: 4px;
+  padding: 4px 8px;
+  background: var(--base200);
+  border-radius: 4px;
+  display: inline-block;
+}
+
+.eventData {
+  margin-top: 8px;
+  padding: 8px;
+  background: var(--base100);
+  border-radius: 4px;
+  border: 1px solid var(--base300);
+}
+
+.eventDataItem {
+  display: flex;
+  gap: 8px;
+  font-size: 0.85rem;
+  margin-bottom: 4px;
+}
+
+.eventDataItem:last-child {
+  margin-bottom: 0;
+}
+
+.eventKey {
+  font-weight: 500;
+  color: var(--base700);
+}
+
+.eventValue {
+  color: var(--base900);
+}
+
+.footer {
+  padding: 20px;
+  border-top: 1px solid var(--base300);
+  background: var(--base100);
+}
+
+.summary {
+  display: flex;
+  gap: 32px;
+}
+
+.summaryItem {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.summaryLabel {
+  font-weight: 500;
+  color: var(--base600);
+  font-size: 0.9rem;
+}
+
+.summaryValue {
+  font-weight: 600;
+  color: var(--base900);
+  font-size: 1rem;
+}
+
+@media (max-width: 768px) {
+  .modalWrapper {
+    width: 95%;
+    max-height: 90vh;
+  }
+
+  .summary {
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .timeInfo {
+    flex-direction: column;
+    gap: 4px;
+  }
+}
