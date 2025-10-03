@@ -19,6 +19,7 @@ export function ReferrersTable({
   defaultView = 'referrer',
   ...props
 }: ReferrersTableProps) {
+  const DIRECT_KEY = 'direct';
   const {
     router,
     renderUrl,
@@ -57,7 +58,9 @@ export function ReferrersTable({
 
   // 리퍼러 문자열에서 도메인 추출
   const extractDomain = (referrer: string) => {
-    if (!referrer) return null;
+    if (!referrer || referrer === DIRECT_KEY) {
+      return null;
+    }
 
     // "domain1 → domain2/path" 형식에서 첫 번째 도메인 추출
     if (referrer.includes(' → ')) {
@@ -74,9 +77,9 @@ export function ReferrersTable({
     const domainGroups: { [key: string]: { items: any[]; total: number; bounceRate: number } } = {};
 
     data.forEach(item => {
-      const { x: referrer, y: count } = item;
-      const domain = extractDomain(referrer);
-      const key = domain || '(direct)';
+      const { x: referrer, y: count, isDirect } = item;
+      const domain = isDirect ? DIRECT_KEY : extractDomain(referrer);
+      const key = domain || DIRECT_KEY;
 
       if (!domainGroups[key]) {
         domainGroups[key] = { items: [], total: 0, bounceRate: 0 };
@@ -125,9 +128,14 @@ export function ReferrersTable({
   };
 
   const renderLink = data => {
-    const { x: referrer } = data;
+    const { x: referrer, isDirect } = data;
+    const isDirectReferrer = isDirect || referrer === DIRECT_KEY || !referrer;
 
     if (view === 'grouped') {
+      if (referrer === DIRECT_KEY) {
+        return formatMessage(labels.direct);
+      }
+
       if (referrer === '_other') {
         return `(${formatMessage(labels.other)})`;
       } else {
@@ -145,6 +153,8 @@ export function ReferrersTable({
       // 도메인 행인 경우
       if (data.isDomain) {
         const isExpanded = expandedDomains.has(data.domain);
+        const isDirectDomain = data.domain === DIRECT_KEY;
+        const showChildrenToggle = data.canExpand;
         return (
           <Flexbox alignItems="center" gap={10} justifyContent="space-between">
             <Flexbox alignItems="center" gap={10} style={{ flex: 1 }}>
@@ -153,14 +163,14 @@ export function ReferrersTable({
                 value={data.domain}
                 label={
                   <Flexbox alignItems="center" gap={10}>
-                    <Favicon domain={data.domain === '(direct)' ? null : data.domain} />
+                    <Favicon domain={isDirectDomain ? null : data.domain} />
                     <Text style={{ fontWeight: 'bold' }}>
-                      {data.domain === '(direct)' ? formatMessage(labels.none) : data.domain}
+                      {isDirectDomain ? formatMessage(labels.direct) : data.domain}
                     </Text>
                   </Flexbox>
                 }
               />
-              {data.domain !== '(direct)' && (
+              {!isDirectDomain && (
                 <>
                   <a
                     href={`https://${data.domain}`}
@@ -202,17 +212,19 @@ export function ReferrersTable({
                 </>
               )}
             </Flexbox>
-            <Button
-              variant="quiet"
-              onClick={e => {
-                e.stopPropagation();
-                toggleDomain(data.domain);
-              }}
-            >
-              <Icon size="sm" rotate={isExpanded ? 90 : 0}>
-                <Icons.ArrowRight />
-              </Icon>
-            </Button>
+            {showChildrenToggle && (
+              <Button
+                variant="quiet"
+                onClick={e => {
+                  e.stopPropagation();
+                  toggleDomain(data.domain);
+                }}
+              >
+                <Icon size="sm" rotate={isExpanded ? 90 : 0}>
+                  <Icons.ArrowRight />
+                </Icon>
+              </Button>
+            )}
           </Flexbox>
         );
       }
@@ -230,16 +242,20 @@ export function ReferrersTable({
 
     // 기본 뷰
     const domain = extractDomain(referrer);
-    const displayLabel = !referrer ? formatMessage(labels.none) : referrer;
+    const displayLabel = isDirectReferrer
+      ? formatMessage(labels.direct)
+      : !referrer
+      ? formatMessage(labels.none)
+      : referrer;
 
     return (
       <FilterLink
         id="referrer"
         value={referrer}
-        externalUrl={domain ? `https://${domain}` : undefined}
+        externalUrl={!isDirectReferrer && domain ? `https://${domain}` : undefined}
         label={displayLabel}
       >
-        <Favicon domain={domain} />
+        <Favicon domain={isDirectReferrer ? null : domain} />
       </FilterLink>
     );
   };
@@ -257,6 +273,11 @@ export function ReferrersTable({
     const groups = { _other: 0 };
 
     for (const { x, y } of data) {
+      if (x === DIRECT_KEY) {
+        groups[DIRECT_KEY] = (groups[DIRECT_KEY] || 0) + +y;
+        continue;
+      }
+
       const domain = getDomain(x);
       if (!groups[domain]) {
         groups[domain] = 0;
@@ -278,6 +299,9 @@ export function ReferrersTable({
     const sortedDomains = Object.entries(grouped).sort(([, a], [, b]) => b.total - a.total);
 
     sortedDomains.forEach(([domain, group]) => {
+      const isDirectDomain = domain === DIRECT_KEY;
+      const canExpand = group.items.length > 0;
+
       // 도메인 행 추가
       result.push({
         x: domain,
@@ -285,10 +309,12 @@ export function ReferrersTable({
         bounce_rate: group.bounceRate,
         isDomain: true,
         domain,
+        isDirect: isDirectDomain,
+        canExpand,
       });
 
       // 해당 도메인이 확장되어 있으면 하위 항목들 추가
-      if (expandedDomains.has(domain)) {
+      if (canExpand && expandedDomains.has(domain)) {
         // 하위 항목들도 방문자 수로 정렬
         const sortedItems = group.items.sort((a, b) => b.y - a.y);
         sortedItems.forEach(item => {

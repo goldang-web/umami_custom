@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { format, startOfDay, endOfDay } from 'date-fns';
 import { LoadingButton, TextField } from 'react-basics';
 import useApi from '@/components/hooks/useApi';
-import { useLocale, useCountryNames } from '@/components/hooks';
+import { useLocale, useCountryNames, useMessages } from '@/components/hooks';
 import TypeIcon from '@/components/common/TypeIcon';
 import VisitorDetailModal from './VisitorDetailModal';
 import ReferrersTable from '@/components/metrics/ReferrersTable';
@@ -17,6 +17,7 @@ export default function VisitorFlowsTable({ websiteId }: { websiteId: string }) 
   const { get } = useApi();
   const { locale } = useLocale();
   const { countryNames } = useCountryNames(locale);
+  const { formatMessage, labels } = useMessages();
   const [data, setData] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [initialLoading, setInitialLoading] = useState(true);
@@ -114,6 +115,9 @@ export default function VisitorFlowsTable({ websiteId }: { websiteId: string }) 
         // Error fetching visitor flows
         if (!isLoadMore) {
           setData([]);
+        }
+        if (initialLoading) {
+          setInitialLoading(false);
         }
       } finally {
         setLoading(false);
@@ -316,20 +320,22 @@ export default function VisitorFlowsTable({ websiteId }: { websiteId: string }) 
 
   // 유입 경로 포맷 함수
   const formatReferrer = (flow: any) => {
+    const directLabel = formatMessage(labels.direct);
+
     // actualReferrer가 있는 경우 (referrer가 실제로 있는 경우)
     if (flow.actualReferrer && flow.actualReferrer !== 'null' && flow.currentDomain) {
       return `${flow.actualReferrer} → ${flow.currentDomain}`;
     }
     // 직접 유입인 경우
     else if (flow.referrer === 'direct' && flow.currentDomain) {
-      return `직접 유입 → ${flow.currentDomain}`;
+      return `${directLabel} → ${flow.currentDomain}`;
     }
     // currentDomain만 있는 경우
     else if (flow.currentDomain) {
-      return `직접 유입 → ${flow.currentDomain}`;
+      return `${directLabel} → ${flow.currentDomain}`;
     }
     // 기본값
-    return flow.referrer === 'direct' ? '직접 유입' : flow.referrer;
+    return flow.referrer === 'direct' ? directLabel : flow.referrer;
   };
 
   // 초기 로딩 시에만 전체 로딩 스피너 표시

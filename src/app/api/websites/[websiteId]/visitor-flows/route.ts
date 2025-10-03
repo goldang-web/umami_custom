@@ -139,6 +139,14 @@ export async function GET(
               ORDER BY pv2.created_at ASC
               LIMIT 1
             ) as actual_referrer_domain,
+            (
+              SELECT pv2.hostname
+              FROM page_views pv2 
+              WHERE pv2.session_id = ANY(ARRAY_AGG(ips.session_id))
+                AND COALESCE(pv2.hostname, '') <> ''
+              ORDER BY pv2.created_at ASC
+              LIMIT 1
+            ) as landing_hostname,
             ARRAY_AGG(
               json_build_object(
                 'session_id', ips.session_id,
@@ -165,6 +173,7 @@ export async function GET(
           initial_referrer,
           country_code,
           actual_referrer_domain,
+          landing_hostname,
           visit_date,
           first_visit,
           last_activity,
@@ -247,6 +256,14 @@ export async function GET(
               ORDER BY pv2.created_at ASC
               LIMIT 1
             ) as actual_referrer_domain,
+            (
+              SELECT pv2.hostname
+              FROM page_views pv2 
+              WHERE pv2.session_id = ANY(ARRAY_AGG(ips.session_id))
+                AND COALESCE(pv2.hostname, '') <> ''
+              ORDER BY pv2.created_at ASC
+              LIMIT 1
+            ) as landing_hostname,
             ARRAY_AGG(
               json_build_object(
                 'session_id', ips.session_id,
@@ -266,6 +283,7 @@ export async function GET(
           initial_referrer,
           country_code,
           actual_referrer_domain,
+          landing_hostname,
           visit_date,
           first_visit,
           last_activity,
@@ -347,6 +365,14 @@ export async function GET(
             ORDER BY pv2.created_at ASC
             LIMIT 1
           ) as actual_referrer_domain,
+          (
+            SELECT pv2.hostname
+            FROM page_views pv2 
+            WHERE pv2.session_id = ANY(ARRAY_AGG(ips.session_id))
+              AND COALESCE(pv2.hostname, '') <> ''
+            ORDER BY pv2.created_at ASC
+            LIMIT 1
+          ) as landing_hostname,
           ARRAY_AGG(
             json_build_object(
               'session_id', ips.session_id,
@@ -366,6 +392,7 @@ export async function GET(
         initial_referrer,
         country_code,
         actual_referrer_domain,
+        landing_hostname,
         visit_date,
         first_visit,
         last_activity,
@@ -413,7 +440,7 @@ export async function GET(
       country: flow.country_code || 'unknown',
       referrer: flow.initial_referrer || 'direct',
       actualReferrer: flow.actual_referrer_domain,
-      currentDomain: website?.domain || '',
+      currentDomain: flow.landing_hostname || website?.domain || '',
       pathSummary: flow.path_summary || '/',
       lastPage: flow.last_page || '/',
       sessionCount: flow.session_count,

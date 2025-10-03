@@ -39,10 +39,12 @@ async function relationalQuery(
 
   let entryExitQuery = '';
   let excludeDomain = '';
+  const directFallback =
+    column === 'referrer_domain' ? `COALESCE(NULLIF(${column}, ''), 'direct')` : column;
 
   if (column === 'referrer_domain') {
-    excludeDomain = `and website_event.referrer_domain != website_event.hostname
-      and website_event.referrer_domain != ''`;
+    excludeDomain = `and (website_event.referrer_domain IS NULL
+      OR website_event.referrer_domain != website_event.hostname)`;
   }
 
   if (type === 'entry' || type === 'exit') {
@@ -65,7 +67,7 @@ async function relationalQuery(
 
   return rawQuery(
     `
-    select ${column} x,
+    select ${column === 'referrer_domain' ? directFallback : column} x,
       count(distinct website_event.session_id) as y
     from website_event
     ${cohortQuery}
@@ -101,12 +103,14 @@ async function clickhouseQuery(
 
   let sql = '';
   let excludeDomain = '';
+  const directFallback =
+    column === 'referrer_domain' ? `coalesce(nullIf(${column}, ''), 'direct')` : column;
 
   if (EVENT_COLUMNS.some(item => Object.keys(filters).includes(item))) {
     let entryExitQuery = '';
 
     if (column === 'referrer_domain') {
-      excludeDomain = `and referrer_domain != hostname and referrer_domain != ''`;
+      excludeDomain = `and (referrer_domain IS NULL OR referrer_domain != hostname)`;
     }
 
     if (type === 'entry' || type === 'exit') {
@@ -125,7 +129,7 @@ async function clickhouseQuery(
     }
 
     sql = `
-    select ${column} x, 
+    select ${column === 'referrer_domain' ? directFallback : column} x, 
       uniq(website_event.session_id) as y
     from website_event
     ${cohortQuery}
@@ -145,7 +149,7 @@ async function clickhouseQuery(
     let columnQuery = `arrayJoin(${column})`;
 
     if (column === 'referrer_domain') {
-      excludeDomain = `and t != ''`;
+      excludeDomain = '';
     }
 
     if (type === 'entry') {
@@ -161,7 +165,7 @@ async function clickhouseQuery(
     }
 
     sql = `
-    select g.t as x,
+    select ${column === 'referrer_domain' ? `coalesce(nullIf(g.t, ''), 'direct')` : 'g.t'} as x,
       uniq(s) as y
     from (
       select session_id s, 

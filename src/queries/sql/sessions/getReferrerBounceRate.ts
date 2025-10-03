@@ -66,11 +66,11 @@ async function relationalQuery(
     ),
     bounce_stats AS (
       SELECT
-        COALESCE(first_referrer, '직접 유입') as referrer,
+        COALESCE(first_referrer, 'direct') as referrer,
         COUNT(*) as total_sessions,
         COUNT(CASE WHEN page_count = 1 THEN 1 END) as bounced_sessions
       FROM session_pages
-      GROUP BY COALESCE(first_referrer, '직접 유입')
+      GROUP BY COALESCE(first_referrer, 'direct')
     )
     SELECT 
       referrer as x,
@@ -122,7 +122,7 @@ async function clickhouseQuery(
               referrer_domain
             WHEN referrer_query IS NOT NULL AND extract(referrer_query, 'https?://([^/]+)') != '' THEN
               extract(referrer_query, 'https?://([^/]+)')
-            ELSE '직접 유입'
+            ELSE 'direct'
           END,
           created_at
         ) as first_referrer,

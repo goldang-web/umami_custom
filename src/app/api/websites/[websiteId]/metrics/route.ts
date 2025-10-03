@@ -98,20 +98,16 @@ export async function GET(
     // bounce_rate 데이터를 Map으로 변환 - referrer 문자열을 키로 사용
     const bounceMap = new Map(bounceData.map((item: any) => [item.x, item.bounce_rate]));
 
-    // 원본 데이터에 bounce_rate 추가
+    // 원본 데이터에 bounce_rate와 direct 플래그 추가
     const dataWithBounce = data.map((item: any) => {
-      // 직접 매칭 시도
-      let bounceRate = bounceMap.get(item.x);
-
-      // null이거나 빈 문자열이면 '직접 유입'으로 시도
-      if (bounceRate === undefined && (!item.x || item.x === '')) {
-        bounceRate = bounceMap.get('직접 유입');
-      }
+      const referrerKey = item.x || 'direct';
+      const bounceRate = bounceMap.has(referrerKey) ? Number(bounceMap.get(referrerKey)) : null;
 
       return {
         ...item,
-        // bounce_rate를 숫자로 변환 (BigInt나 string일 수 있음)
-        bounce_rate: bounceRate !== undefined ? Number(bounceRate) : null,
+        x: referrerKey,
+        bounce_rate: bounceRate,
+        isDirect: referrerKey === 'direct',
       };
     });
 
