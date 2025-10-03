@@ -4,7 +4,7 @@ import prisma from '@/lib/prisma';
 import { unauthorized, badRequest } from '@/lib/response';
 import { endOfDay, startOfDay, subDays } from 'date-fns';
 import { parseISO } from 'date-fns';
-import { utcToZonedTime, zonedTimeToUtc } from 'date-fns-tz';
+import { formatInTimeZone, utcToZonedTime, zonedTimeToUtc } from 'date-fns-tz';
 import { parseRequest } from '@/lib/request';
 
 // Prisma client 직접 가져오기
@@ -483,33 +483,42 @@ export async function GET(
     });
 
     // 응답 데이터 포맷팅
-    const formattedData = visitorFlows.map(flow => ({
-      date: flow.visit_date,
-      ip: flow.client_ip,
-      country: flow.country_code || 'unknown',
-      referrer: flow.initial_referrer || 'direct',
-      actualReferrer: flow.actual_referrer_domain,
-      currentDomain: flow.landing_hostname || website?.domain || '',
-      pathSummary: flow.path_summary || '/',
-      lastPage: flow.last_page || '/',
-      sessionCount: flow.session_count,
-      pageCount: flow.page_count,
-      duration: flow.last_activity
-        ? Math.round(
-            (new Date(flow.last_activity).getTime() - new Date(flow.first_visit).getTime()) /
-              1000 /
-              60,
-          )
-        : 0,
-      detailedPaths: flow.detailed_paths || [],
-      // Modal에서 필요한 추가 필드
-      firstVisit: flow.first_visit,
-      lastActivity: flow.last_activity,
-      // 브라우저, OS, 디바이스 정보는 세션 데이터에서 가져와야 함 (추후 구현)
-      browser: 'Chrome', // 임시값
-      os: 'Windows', // 임시값
-      device: 'Desktop', // 임시값
-    }));
+    const formattedData = visitorFlows.map(flow => {
+      const firstVisitDate = flow.first_visit ? new Date(flow.first_visit) : null;
+      const visitDate = firstVisitDate
+        ? formatInTimeZone(firstVisitDate, KST_TIMEZONE, 'yyyy-MM-dd')
+        : flow.visit_date
+        ? formatInTimeZone(new Date(flow.visit_date), KST_TIMEZONE, 'yyyy-MM-dd')
+        : formatInTimeZone(new Date(), KST_TIMEZONE, 'yyyy-MM-dd');
+
+      return {
+        date: visitDate,
+        ip: flow.client_ip,
+        country: flow.country_code || 'unknown',
+        referrer: flow.initial_referrer || 'direct',
+        actualReferrer: flow.actual_referrer_domain,
+        currentDomain: flow.landing_hostname || website?.domain || '',
+        pathSummary: flow.path_summary || '/',
+        lastPage: flow.last_page || '/',
+        sessionCount: flow.session_count,
+        pageCount: flow.page_count,
+        duration: flow.last_activity
+          ? Math.round(
+              (new Date(flow.last_activity).getTime() - new Date(flow.first_visit).getTime()) /
+                1000 /
+                60,
+            )
+          : 0,
+        detailedPaths: flow.detailed_paths || [],
+        // Modal에서 필요한 추가 필드
+        firstVisit: flow.first_visit,
+        lastActivity: flow.last_activity,
+        // 브라우저, OS, 디바이스 정보는 세션 데이터에서 가져와야 함 (추후 구현)
+        browser: 'Chrome', // 임시값
+        os: 'Windows', // 임시값
+        device: 'Desktop', // 임시값
+      };
+    });
 
     // Vercel 캐싱 헤더 설정
     const response = NextResponse.json({
