@@ -320,7 +320,8 @@ export default function VisitorFlowsTable({ websiteId }: { websiteId: string }) 
 
   // 유입 경로 포맷 함수 (중복 호스트 제거)
   const formatReferrer = (flow: any) => {
-    const directLabel = formatMessage(labels.direct);
+    const directLabelRaw = formatMessage(labels.direct);
+    const directLabel = directLabelRaw && directLabelRaw !== 'Direct' ? directLabelRaw : '직접유입';
 
     const appendSegments = (list: string[], value?: string | null) => {
       if (!value || value === 'null') {
