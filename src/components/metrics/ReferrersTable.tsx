@@ -5,7 +5,7 @@ import MetricsTable, { MetricsTableProps } from './MetricsTable';
 import FilterButtons from '@/components/common/FilterButtons';
 import thenby from 'thenby';
 import { GROUPED_DOMAINS } from '@/lib/constants';
-import { Flexbox, Icon, Text, Button, Icons } from 'react-basics';
+import { Flexbox, Icon, Text, Button, Icons, useToasts } from 'react-basics';
 import { useState, useEffect } from 'react';
 import styles from './ReferrersTable.module.css';
 
@@ -25,6 +25,7 @@ export function ReferrersTable({
     query: { view },
   } = useNavigation();
   const { formatMessage, labels } = useMessages();
+  const { showToast } = useToasts();
   const [expandedDomains, setExpandedDomains] = useState<Set<string>>(new Set());
   const [internalView, setInternalView] = useState(defaultView);
 
@@ -114,6 +115,15 @@ export function ReferrersTable({
     });
   };
 
+  const copyToClipboard = async (domain: string) => {
+    try {
+      await navigator.clipboard.writeText(domain);
+      showToast({ message: `${domain} copied!`, variant: 'success' });
+    } catch (err) {
+      showToast({ message: 'Failed to copy', variant: 'error' });
+    }
+  };
+
   const renderLink = data => {
     const { x: referrer } = data;
 
@@ -151,23 +161,45 @@ export function ReferrersTable({
                 }
               />
               {data.domain !== '(direct)' && (
-                <a
-                  href={`https://${data.domain}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    color: 'inherit',
-                    textDecoration: 'none',
-                    cursor: 'pointer',
-                  }}
-                  onClick={e => e.stopPropagation()}
-                >
-                  <Icon size="sm">
-                    <Icons.External />
-                  </Icon>
-                </a>
+                <>
+                  <a
+                    href={`https://${data.domain}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      color: 'inherit',
+                      textDecoration: 'none',
+                      cursor: 'pointer',
+                    }}
+                    onClick={e => e.stopPropagation()}
+                  >
+                    <Icon size="sm">
+                      <Icons.External />
+                    </Icon>
+                  </a>
+                  <button
+                    onClick={e => {
+                      e.stopPropagation();
+                      copyToClipboard(data.domain);
+                    }}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      background: 'transparent',
+                      border: 'none',
+                      cursor: 'pointer',
+                      padding: '4px',
+                      color: 'inherit',
+                    }}
+                    title={`Copy ${data.domain}`}
+                  >
+                    <Icon size="sm">
+                      <Icons.Copy />
+                    </Icon>
+                  </button>
+                </>
               )}
             </Flexbox>
             <Button
