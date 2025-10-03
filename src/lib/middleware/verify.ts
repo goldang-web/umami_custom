@@ -1,8 +1,8 @@
 import { NextRequest } from 'next/server';
 
 /**
- * 도메인 검증 미들웨어
- * ALLOWED_HOST_PATTERNS 환경변수에서 허용된 도메인 패턴을 읽어 검증
+ * 도메인 검증 유틸리티
+ * Website 설정에 저장된 허용 도메인 목록을 기준으로 요청을 검증합니다.
  */
 
 function parsePatterns(value?: string | null): string[] {
@@ -28,31 +28,12 @@ function patternToRegex(pattern: string): RegExp {
 }
 
 /**
- * 환경변수에서 허용된 호스트 패턴 목록 가져오기
- * @returns 허용된 패턴 목록
- */
-function getAllowedPatterns(): string[] {
-  const patterns = process.env.ALLOWED_HOST_PATTERNS;
-
-  if (!patterns) {
-    // 환경변수가 설정되지 않은 경우 빈 배열 (모든 도메인 차단)
-    return [];
-  }
-
-  // 쉼표 또는 줄바꿈으로 구분된 패턴들을 배열로 변환 (공백 제거)
-  return parsePatterns(patterns);
-}
-
-/**
  * 호스트가 허용된 패턴과 일치하는지 확인
  * @param hostname - 확인할 호스트명
- * @param allowedDomains - Website별 허용된 도메인 목록 (쉼표 또는 줄바꿈 구분)
- * @returns 허용 여부
+ * @param patterns - Website별 허용된 도메인 패턴 목록
+ * @returns 허용 여부 (패턴이 비어 있으면 true)
  */
-export function isAllowedHost(hostname: string, allowedDomains?: string): boolean {
-  // Website별 허용 도메인이 있으면 우선 사용, 없으면 환경변수 사용
-  const patterns = allowedDomains ? parsePatterns(allowedDomains) : getAllowedPatterns();
-
+export function isAllowedHost(hostname: string, patterns: string[]): boolean {
   // 디버깅 로그 (NODE_ENV 체크)
   if (process.env.NODE_ENV === 'development' || process.env.DEBUG_DOMAIN_CHECK === 'true') {
     // eslint-disable-next-line no-console
@@ -130,13 +111,14 @@ export function verifyRequest(
   allowed: boolean;
   hostname?: string;
   reason?: string;
+  patterns: string[];
 } {
+  const patterns = parsePatterns(allowedDomains);
+
   // 디버깅용 로그
   if (process.env.NODE_ENV === 'development' || process.env.DEBUG_DOMAIN_CHECK === 'true') {
     // eslint-disable-next-line no-console
-    console.log('[verifyRequest] ALLOWED_HOST_PATTERNS:', process.env.ALLOWED_HOST_PATTERNS);
-    // eslint-disable-next-line no-console
-    console.log('[verifyRequest] Parsed patterns:', getAllowedPatterns());
+    console.log('[verifyRequest] Parsed patterns:', patterns);
   }
 
   // Origin 헤더 확인 (CORS 요청)
@@ -148,7 +130,7 @@ export function verifyRequest(
         // eslint-disable-next-line no-console
         console.log('[verifyRequest] Checking origin hostname:', url.hostname);
       }
-      const allowed = isAllowedHost(url.hostname, allowedDomains);
+      const allowed = isAllowedHost(url.hostname, patterns);
       if (process.env.NODE_ENV === 'development' || process.env.DEBUG_DOMAIN_CHECK === 'true') {
         // eslint-disable-next-line no-console
         console.log('[verifyRequest] Origin allowed?', allowed);
@@ -159,11 +141,13 @@ export function verifyRequest(
         reason: allowed
           ? undefined
           : `Origin hostname '${url.hostname}' is not in allowed patterns`,
+        patterns,
       };
     } catch (e) {
       return {
         allowed: false,
         reason: 'Invalid origin URL',
+        patterns,
       };
     }
   }
@@ -177,7 +161,7 @@ export function verifyRequest(
         // eslint-disable-next-line no-console
         console.log('[verifyRequest] Checking referer hostname:', url.hostname);
       }
-      const allowed = isAllowedHost(url.hostname, allowedDomains);
+      const allowed = isAllowedHost(url.hostname, patterns);
       if (process.env.NODE_ENV === 'development' || process.env.DEBUG_DOMAIN_CHECK === 'true') {
         // eslint-disable-next-line no-console
         console.log('[verifyRequest] Referer allowed?', allowed);
@@ -188,11 +172,13 @@ export function verifyRequest(
         reason: allowed
           ? undefined
           : `Referer hostname '${url.hostname}' is not in allowed patterns`,
+        patterns,
       };
     } catch (e) {
       return {
         allowed: false,
         reason: 'Invalid referer URL',
+        patterns,
       };
     }
   }
@@ -206,6 +192,7 @@ export function verifyRequest(
     return {
       allowed: false,
       reason: 'No origin or referer header found in strict mode',
+      patterns,
     };
   }
 
@@ -213,6 +200,7 @@ export function verifyRequest(
   return {
     allowed: true,
     reason: 'No origin or referer header, allowed in non-strict mode',
+    patterns,
   };
 }
 
@@ -226,7 +214,7 @@ export function logVerification(result: ReturnType<typeof verifyRequest>) {
       allowed: result.allowed,
       hostname: result.hostname,
       reason: result.reason,
-      patterns: getAllowedPatterns(),
+      patterns: result.patterns,
     });
   }
 }

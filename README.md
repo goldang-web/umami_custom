@@ -24,7 +24,6 @@
 - **Per-Website Domain Control**: Each website can have its own allowed domain list
 - **Wildcard Subdomain Support**: `mail.my` automatically allows `*.mail.my`
 - **UI Management**: Add/edit domains directly in website settings
-- **Fallback Support**: Uses global `ALLOWED_HOST_PATTERNS` if website allowlist is empty
 - **Security**: Blocks unauthorized domains from sending analytics data
 
 ### 2. 📋 **Domain Copy Button**
@@ -226,7 +225,6 @@ docker run -p 3000:3000 -e DATABASE_URL=... umami-custom
 #### Optional
 | Variable | Description | Default |
 |----------|-------------|---------|
-| `ALLOWED_HOST_PATTERNS` | Global domain fallback | None (website-specific used first) |
 | `DEBUG_DOMAIN_CHECK` | Enable domain verification logs | `false` |
 | `STRICT_DOMAIN_CHECK` | Block requests without Origin/Referer | `false` |
 | `CLIENT_IP_HEADER` | IP header for Vercel/Cloudflare | `x-forwarded-for` |
@@ -250,12 +248,10 @@ docker run -p 3000:3000 -e DATABASE_URL=... umami-custom
 3. Lookup website by website-id
    ↓
 4. Check website.allowedDomains
-   ↓ (if empty)
-5. Fallback to ALLOWED_HOST_PATTERNS
    ↓
-6. Validate domain with wildcard support
+5. Validate domain with wildcard support
    ↓
-7. ✅ Allow or ❌ Block
+6. ✅ Allow or ❌ Block
 ```
 
 ### Wildcard Matching Logic
@@ -285,7 +281,7 @@ docker run -p 3000:3000 -e DATABASE_URL=... umami-custom
 3. **Per-website verification** logic
 
 ### 🔄 Modified Behavior
-1. **Domain verification**: Now checks website-specific list first, then global env var
+1. **Domain verification**: Uses only the website-specific allowlist
 2. **API routes**: Updated to save/load `allowedDomains`
 3. **UI**: Added domain management in website settings
 

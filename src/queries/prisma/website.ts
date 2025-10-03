@@ -147,12 +147,18 @@ export async function updateWebsite(
   websiteId: string,
   data: Prisma.WebsiteUpdateInput | Prisma.WebsiteUncheckedUpdateInput,
 ): Promise<Website> {
-  return prisma.client.website.update({
+  const website = await prisma.client.website.update({
     where: {
       id: websiteId,
     },
     data,
   });
+
+  if (redis.enabled) {
+    await redis.client.del(`website:${websiteId}`);
+  }
+
+  return website;
 }
 
 export async function resetWebsite(
