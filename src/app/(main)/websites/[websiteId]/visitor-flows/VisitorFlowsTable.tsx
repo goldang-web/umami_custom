@@ -318,24 +318,39 @@ export default function VisitorFlowsTable({ websiteId }: { websiteId: string }) 
     [data, sortField, sortOrder],
   );
 
-  // 유입 경로 포맷 함수
+  // 유입 경로 포맷 함수 (중복 호스트 제거)
   const formatReferrer = (flow: any) => {
     const directLabel = formatMessage(labels.direct);
 
-    // actualReferrer가 있는 경우 (referrer가 실제로 있는 경우)
-    if (flow.actualReferrer && flow.actualReferrer !== 'null' && flow.currentDomain) {
-      return `${flow.actualReferrer} → ${flow.currentDomain}`;
+    const appendSegments = (list: string[], value?: string | null) => {
+      if (!value || value === 'null') {
+        return;
+      }
+
+      const parts = value.includes('→')
+        ? value.split('→').map(part => part.trim())
+        : [value.trim()];
+
+      parts.filter(Boolean).forEach(part => {
+        if (list.length === 0 || list[list.length - 1] !== part) {
+          list.push(part);
+        }
+      });
+    };
+
+    const segments: string[] = [];
+
+    if (flow.actualReferrer && flow.actualReferrer !== 'null') {
+      appendSegments(segments, flow.actualReferrer);
+    } else if (flow.referrer && flow.referrer !== 'direct') {
+      appendSegments(segments, flow.referrer);
+    } else {
+      appendSegments(segments, directLabel);
     }
-    // 직접 유입인 경우
-    else if (flow.referrer === 'direct' && flow.currentDomain) {
-      return `${directLabel} → ${flow.currentDomain}`;
-    }
-    // currentDomain만 있는 경우
-    else if (flow.currentDomain) {
-      return `${directLabel} → ${flow.currentDomain}`;
-    }
-    // 기본값
-    return flow.referrer === 'direct' ? directLabel : flow.referrer;
+
+    appendSegments(segments, flow.currentDomain);
+
+    return segments.length > 0 ? segments.join(' → ') : directLabel;
   };
 
   // 초기 로딩 시에만 전체 로딩 스피너 표시

@@ -5,8 +5,8 @@ import MetricsTable, { MetricsTableProps } from './MetricsTable';
 import FilterButtons from '@/components/common/FilterButtons';
 import thenby from 'thenby';
 import { GROUPED_DOMAINS } from '@/lib/constants';
-import { Flexbox, Icon, Text, Button, Icons, useToasts } from 'react-basics';
-import { useState, useEffect } from 'react';
+import { Flexbox, Icon, Text, Icons, useToasts } from 'react-basics';
+import { useState, useEffect, MouseEvent } from 'react';
 import styles from './ReferrersTable.module.css';
 
 const DIRECT_KEY = 'direct';
@@ -295,6 +295,38 @@ export function ReferrersTable({
     }
   };
 
+  const renderToggleControl = ({
+    isExpanded,
+    canExpand,
+    onToggle,
+    expandLabel,
+    collapseLabel,
+  }: {
+    isExpanded: boolean;
+    canExpand: boolean;
+    onToggle: (event: MouseEvent<HTMLButtonElement>) => void;
+    expandLabel: string;
+    collapseLabel: string;
+  }) => {
+    if (!canExpand) {
+      return <span className={styles.togglePlaceholder} aria-hidden="true" />;
+    }
+
+    return (
+      <button
+        type="button"
+        className={styles.toggleButton}
+        onClick={event => {
+          event.stopPropagation();
+          onToggle(event);
+        }}
+        aria-label={isExpanded ? collapseLabel : expandLabel}
+      >
+        <Icon size="sm">{isExpanded ? <Icons.Minus /> : <Icons.Plus />}</Icon>
+      </button>
+    );
+  };
+
   const renderLink = data => {
     const { x: referrer, isDirect, isDirectHost, displayValue, filterId } = data;
     const isDirectReferrer = isDirect || referrer === DIRECT_KEY || !referrer;
@@ -325,8 +357,15 @@ export function ReferrersTable({
         const canExpand = data.canExpand;
 
         return (
-          <Flexbox alignItems="center" gap={10} justifyContent="space-between">
-            <Flexbox alignItems="center" gap={10} style={{ flex: 1 }}>
+          <div className={styles.treeRow}>
+            <div className={styles.treeRowContent}>
+              {renderToggleControl({
+                isExpanded,
+                canExpand,
+                onToggle: () => toggleSummaryDomain(domain),
+                expandLabel: `${domain} 도메인 펼치기`,
+                collapseLabel: `${domain} 도메인 접기`,
+              })}
               <FilterLink
                 id="host"
                 value={domain}
@@ -337,58 +376,36 @@ export function ReferrersTable({
                   </Flexbox>
                 }
               />
+            </div>
+            <div className={styles.treeRowActions}>
               <a
                 href={`https://${domain}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  color: 'inherit',
-                  textDecoration: 'none',
-                  cursor: 'pointer',
-                }}
+                className={styles.iconButton}
                 onClick={e => e.stopPropagation()}
+                aria-label={`${domain} 새 창으로 열기`}
               >
                 <Icon size="sm">
                   <Icons.External />
                 </Icon>
               </a>
               <button
+                type="button"
                 onClick={e => {
                   e.stopPropagation();
                   copyToClipboard(domain);
                 }}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  background: 'transparent',
-                  border: 'none',
-                  cursor: 'pointer',
-                  padding: '4px',
-                  color: 'inherit',
-                }}
+                className={styles.iconButton}
                 title={`Copy ${domain}`}
+                aria-label={`${domain} 복사`}
               >
                 <Icon size="sm">
                   <Icons.Copy />
                 </Icon>
               </button>
-            </Flexbox>
-            {canExpand && (
-              <Button
-                variant="quiet"
-                onClick={e => {
-                  e.stopPropagation();
-                  toggleSummaryDomain(domain);
-                }}
-              >
-                <Icon size="sm" rotate={isExpanded ? 90 : 0}>
-                  <Icons.ArrowRight />
-                </Icon>
-              </Button>
-            )}
-          </Flexbox>
+            </div>
+          </div>
         );
       }
 
@@ -404,8 +421,15 @@ export function ReferrersTable({
 
         return (
           <div className={styles.subItem}>
-            <Flexbox alignItems="center" gap={10} justifyContent="space-between">
-              <Flexbox alignItems="center" gap={10} style={{ flex: 1 }}>
+            <div className={styles.treeRow}>
+              <div className={styles.treeRowContent}>
+                {renderToggleControl({
+                  isExpanded,
+                  canExpand,
+                  onToggle: () => toggleSummarySource(domain, sourceKey),
+                  expandLabel: `${label} 소스 펼치기`,
+                  collapseLabel: `${label} 소스 접기`,
+                })}
                 <FilterLink
                   id={filterKey}
                   value={filterValue}
@@ -416,43 +440,26 @@ export function ReferrersTable({
                     </Flexbox>
                   }
                 />
+              </div>
+              <div className={styles.treeRowActions}>
                 {!isDirectSource && data.sourceLabel && (
                   <button
+                    type="button"
                     onClick={e => {
                       e.stopPropagation();
                       copyToClipboard(data.sourceLabel);
                     }}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      background: 'transparent',
-                      border: 'none',
-                      cursor: 'pointer',
-                      padding: '4px',
-                      color: 'inherit',
-                    }}
+                    className={styles.iconButton}
                     title={`Copy ${data.sourceLabel}`}
+                    aria-label={`${data.sourceLabel} 복사`}
                   >
                     <Icon size="sm">
                       <Icons.Copy />
                     </Icon>
                   </button>
                 )}
-              </Flexbox>
-              {canExpand && (
-                <Button
-                  variant="quiet"
-                  onClick={e => {
-                    e.stopPropagation();
-                    toggleSummarySource(domain, sourceKey);
-                  }}
-                >
-                  <Icon size="sm" rotate={isExpanded ? 90 : 0}>
-                    <Icons.ArrowRight />
-                  </Icon>
-                </Button>
-              )}
-            </Flexbox>
+              </div>
+            </div>
           </div>
         );
       }
@@ -462,31 +469,36 @@ export function ReferrersTable({
 
         return (
           <div className={styles.subSubItem}>
-            <Flexbox alignItems="center" gap={10} justifyContent="space-between">
-              <FilterLink id="host" value={label} label={label}>
-                <Favicon domain={label} />
-              </FilterLink>
-              <button
-                onClick={e => {
-                  e.stopPropagation();
-                  copyToClipboard(label);
-                }}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  background: 'transparent',
-                  border: 'none',
-                  cursor: 'pointer',
-                  padding: '4px',
-                  color: 'inherit',
-                }}
-                title={`Copy ${label}`}
-              >
-                <Icon size="sm">
-                  <Icons.Copy />
-                </Icon>
-              </button>
-            </Flexbox>
+            <div className={styles.treeRow}>
+              <div className={styles.treeRowContent}>
+                {renderToggleControl({
+                  isExpanded: false,
+                  canExpand: false,
+                  onToggle: () => undefined,
+                  expandLabel: 'host-toggle',
+                  collapseLabel: 'host-toggle',
+                })}
+                <FilterLink id="host" value={label} label={label}>
+                  <Favicon domain={label} />
+                </FilterLink>
+              </div>
+              <div className={styles.treeRowActions}>
+                <button
+                  type="button"
+                  onClick={e => {
+                    e.stopPropagation();
+                    copyToClipboard(label);
+                  }}
+                  className={styles.iconButton}
+                  title={`Copy ${label}`}
+                  aria-label={`${label} 복사`}
+                >
+                  <Icon size="sm">
+                    <Icons.Copy />
+                  </Icon>
+                </button>
+              </div>
+            </div>
           </div>
         );
       }
@@ -500,8 +512,15 @@ export function ReferrersTable({
         const isDirectDomain = data.domain === DIRECT_KEY;
         const showChildrenToggle = data.canExpand;
         return (
-          <Flexbox alignItems="center" gap={10} justifyContent="space-between">
-            <Flexbox alignItems="center" gap={10} style={{ flex: 1 }}>
+          <div className={styles.treeRow}>
+            <div className={styles.treeRowContent}>
+              {renderToggleControl({
+                isExpanded,
+                canExpand: showChildrenToggle,
+                onToggle: () => toggleDomain(data.domain),
+                expandLabel: `${isDirectDomain ? DIRECT_LABEL : data.domain} 도메인 펼치기`,
+                collapseLabel: `${isDirectDomain ? DIRECT_LABEL : data.domain} 도메인 접기`,
+              })}
               <FilterLink
                 id={linkFilterId}
                 value={data.domain}
@@ -514,40 +533,31 @@ export function ReferrersTable({
                   </Flexbox>
                 }
               />
+            </div>
+            <div className={styles.treeRowActions}>
               {!isDirectDomain && (
                 <>
                   <a
                     href={`https://${data.domain}`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      color: 'inherit',
-                      textDecoration: 'none',
-                      cursor: 'pointer',
-                    }}
+                    className={styles.iconButton}
                     onClick={e => e.stopPropagation()}
+                    aria-label={`${data.domain} 새 창으로 열기`}
                   >
                     <Icon size="sm">
                       <Icons.External />
                     </Icon>
                   </a>
                   <button
+                    type="button"
                     onClick={e => {
                       e.stopPropagation();
                       copyToClipboard(data.domain);
                     }}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      background: 'transparent',
-                      border: 'none',
-                      cursor: 'pointer',
-                      padding: '4px',
-                      color: 'inherit',
-                    }}
+                    className={styles.iconButton}
                     title={`Copy ${data.domain}`}
+                    aria-label={`${data.domain} 복사`}
                   >
                     <Icon size="sm">
                       <Icons.Copy />
@@ -555,21 +565,8 @@ export function ReferrersTable({
                   </button>
                 </>
               )}
-            </Flexbox>
-            {showChildrenToggle && (
-              <Button
-                variant="quiet"
-                onClick={e => {
-                  e.stopPropagation();
-                  toggleDomain(data.domain);
-                }}
-              >
-                <Icon size="sm" rotate={isExpanded ? 90 : 0}>
-                  <Icons.ArrowRight />
-                </Icon>
-              </Button>
-            )}
-          </Flexbox>
+            </div>
+          </div>
         );
       }
       // 하위 항목인 경우
@@ -581,8 +578,15 @@ export function ReferrersTable({
 
         return (
           <div className={styles.subItem}>
-            <Flexbox alignItems="center" gap={10} justifyContent="space-between">
-              <Flexbox alignItems="center" gap={10} style={{ flex: 1 }}>
+            <div className={styles.treeRow}>
+              <div className={styles.treeRowContent}>
+                {renderToggleControl({
+                  isExpanded,
+                  canExpand: canExpandGroup,
+                  onToggle: () => toggleDirectGroup(directKey),
+                  expandLabel: `${copyValue} 호스트 펼치기`,
+                  collapseLabel: `${copyValue} 호스트 접기`,
+                })}
                 <FilterLink
                   id="host"
                   value={referrer}
@@ -593,43 +597,26 @@ export function ReferrersTable({
                     </Flexbox>
                   }
                 />
+              </div>
+              <div className={styles.treeRowActions}>
                 {copyValue && (
                   <button
+                    type="button"
                     onClick={e => {
                       e.stopPropagation();
                       copyToClipboard(copyValue);
                     }}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      background: 'transparent',
-                      border: 'none',
-                      cursor: 'pointer',
-                      padding: '4px',
-                      color: 'inherit',
-                    }}
+                    className={styles.iconButton}
                     title={`Copy ${copyValue}`}
+                    aria-label={`${copyValue} 복사`}
                   >
                     <Icon size="sm">
                       <Icons.Copy />
                     </Icon>
                   </button>
                 )}
-              </Flexbox>
-              {canExpandGroup && (
-                <Button
-                  variant="quiet"
-                  onClick={e => {
-                    e.stopPropagation();
-                    toggleDirectGroup(directKey);
-                  }}
-                >
-                  <Icon size="sm" rotate={isExpanded ? 90 : 0}>
-                    <Icons.ArrowRight />
-                  </Icon>
-                </Button>
-              )}
-            </Flexbox>
+              </div>
+            </div>
           </div>
         );
       } else {
@@ -649,20 +636,14 @@ export function ReferrersTable({
               </FilterLink>
               {copyValue && (
                 <button
+                  type="button"
+                  className={styles.iconButton}
                   onClick={e => {
                     e.stopPropagation();
                     copyToClipboard(copyValue);
                   }}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    background: 'transparent',
-                    border: 'none',
-                    cursor: 'pointer',
-                    padding: '4px',
-                    color: 'inherit',
-                  }}
                   title={`Copy ${copyValue}`}
+                  aria-label={`${copyValue} 복사`}
                 >
                   <Icon size="sm">
                     <Icons.Copy />
@@ -812,6 +793,11 @@ export function ReferrersTable({
       isDirect: boolean;
       hosts: Map<string, HostEntry>;
     };
+    type DirectHostGroup = {
+      domain: string;
+      visitors: number;
+      hosts: { host: string; visitors: number }[];
+    };
     type DomainEntry = {
       domain: string;
       visitors: number;
@@ -821,6 +807,22 @@ export function ReferrersTable({
     };
 
     const domainMap = new Map<string, DomainEntry>();
+    const directDomainSet = new Set<string>();
+
+    // 직접 유입 도메인 목록 선별 (중복 계산 방지용)
+    data.forEach((item: any) => {
+      if (!item?.isDirect || !Array.isArray(item?.directHostGroups)) {
+        return;
+      }
+
+      item.directHostGroups.forEach((group: DirectHostGroup) => {
+        const domainName = (group?.domain || '').trim().toLowerCase();
+
+        if (domainName) {
+          directDomainSet.add(domainName);
+        }
+      });
+    });
 
     const addDomainVisitors = (entry: DomainEntry, visitors: number, bounceRate: number | null) => {
       entry.visitors += visitors;
@@ -912,38 +914,37 @@ export function ReferrersTable({
         Array.isArray(item.directHostGroups) &&
         item.directHostGroups.length > 0
       ) {
-        item.directHostGroups.forEach(
-          (group: { domain: string; visitors: number; hosts: any[] }) => {
-            if (!group?.domain) {
-              return;
-            }
+        item.directHostGroups.forEach((group: DirectHostGroup) => {
+          if (!group?.domain) {
+            return;
+          }
 
-            const domainEntry = ensureDomainEntry(group.domain);
+          const domainKey = group.domain.trim();
+          const domainEntry = ensureDomainEntry(domainKey);
 
-            if (!domainEntry) {
-              return;
-            }
+          if (!domainEntry) {
+            return;
+          }
 
-            const groupVisitors = Number(group.visitors) || 0;
-            addDomainVisitors(domainEntry, groupVisitors, bounceRate);
+          const groupVisitors = Number(group.visitors) || 0;
+          addDomainVisitors(domainEntry, groupVisitors, bounceRate);
 
-            const sourceEntry = ensureSourceEntry(domainEntry, DIRECT_KEY, DIRECT_LABEL, {
-              filterId: 'referrer',
-              filterValue: DIRECT_KEY,
-              isDirect: true,
+          const sourceEntry = ensureSourceEntry(domainEntry, DIRECT_KEY, DIRECT_LABEL, {
+            filterId: 'referrer',
+            filterValue: DIRECT_KEY,
+            isDirect: true,
+          });
+
+          addSourceVisitors(sourceEntry, groupVisitors, bounceRate);
+
+          if (Array.isArray(group.hosts)) {
+            group.hosts.forEach((hostItem: { host: string; visitors: number }) => {
+              const hostName = hostItem?.host;
+              const hostVisitors = Number(hostItem?.visitors) || 0;
+              addHostVisitors(sourceEntry, hostName, hostVisitors);
             });
-
-            addSourceVisitors(sourceEntry, groupVisitors, bounceRate);
-
-            if (Array.isArray(group.hosts)) {
-              group.hosts.forEach((hostItem: { host: string; visitors: number }) => {
-                const hostName = hostItem?.host;
-                const hostVisitors = Number(hostItem?.visitors) || 0;
-                addHostVisitors(sourceEntry, hostName, hostVisitors);
-              });
-            }
-          },
-        );
+          }
+        });
 
         return;
       }
@@ -961,17 +962,50 @@ export function ReferrersTable({
       const [sourcePartRaw, targetPartRaw] = referrer.split(' → ');
       const sourceHost = parseHostname(sourcePartRaw);
       const sourceRoot = getRootDomain(sourceHost) || sourceHost || sourcePartRaw?.trim();
-      const sourceKey = sourceRoot || 'unknown';
-      const sourceLabel = sourceRoot || sourcePartRaw?.trim() || '기타';
+      const sourceDomainKey = (sourceRoot || '').trim();
+      const normalizedSourceRoot = sourceDomainKey.toLowerCase();
+      const sourceKey = sourceDomainKey || 'unknown';
+      const sourceLabel = sourceDomainKey || sourcePartRaw?.trim() || '기타';
 
       const targetHost = parseHostname(targetPartRaw);
       const targetRoot = getRootDomain(targetHost) || targetHost || targetPartRaw?.trim();
+      const targetDomainKey = (targetRoot || '').trim();
+      const normalizedTargetRoot = targetDomainKey.toLowerCase();
 
-      if (!targetRoot) {
+      if (!targetDomainKey) {
         return;
       }
 
-      const domainEntry = ensureDomainEntry(targetRoot);
+      // self-referral(리퍼러=랜딩) 케이스는 direct 항목으로 취급한다.
+      if (normalizedSourceRoot && normalizedSourceRoot === normalizedTargetRoot) {
+        if (directDomainSet.has(normalizedTargetRoot)) {
+          return;
+        }
+
+        const directDomainEntry = ensureDomainEntry(targetDomainKey);
+
+        if (!directDomainEntry) {
+          return;
+        }
+
+        addDomainVisitors(directDomainEntry, visitors, bounceRate);
+
+        const directSourceEntry = ensureSourceEntry(directDomainEntry, DIRECT_KEY, DIRECT_LABEL, {
+          filterId: 'referrer',
+          filterValue: DIRECT_KEY,
+          isDirect: true,
+        });
+
+        addSourceVisitors(directSourceEntry, visitors, bounceRate);
+
+        if (targetHost) {
+          addHostVisitors(directSourceEntry, targetHost, visitors);
+        }
+
+        return;
+      }
+
+      const domainEntry = ensureDomainEntry(targetDomainKey);
 
       if (!domainEntry) {
         return;
