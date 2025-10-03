@@ -24,6 +24,7 @@ export async function POST(request: Request) {
   const schema = z.object({
     name: z.string().max(100),
     domain: z.string().max(500),
+    allowedDomains: z.string().max(2000).nullable().optional(),
     shareId: z.string().max(50).nullable().optional(),
     teamId: z.string().nullable().optional(),
     id: z.string().uuid().nullable().optional(),
@@ -35,7 +36,7 @@ export async function POST(request: Request) {
     return error();
   }
 
-  const { id, name, domain, shareId, teamId } = body;
+  const { id, name, domain, allowedDomains, shareId, teamId } = body;
 
   if ((teamId && !(await canCreateTeamWebsite(auth, teamId))) || !(await canCreateWebsite(auth))) {
     return unauthorized();
@@ -46,6 +47,7 @@ export async function POST(request: Request) {
     createdBy: auth.user.id,
     name,
     domain,
+    allowedDomains,
     shareId,
     teamId,
   };

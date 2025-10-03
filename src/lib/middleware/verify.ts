@@ -38,10 +38,14 @@ function getAllowedPatterns(): string[] {
 /**
  * 호스트가 허용된 패턴과 일치하는지 확인
  * @param hostname - 확인할 호스트명
+ * @param allowedDomains - Website별 허용된 도메인 목록 (쉼표 구분)
  * @returns 허용 여부
  */
-export function isAllowedHost(hostname: string): boolean {
-  const patterns = getAllowedPatterns();
+export function isAllowedHost(hostname: string, allowedDomains?: string): boolean {
+  // Website별 허용 도메인이 있으면 우선 사용, 없으면 환경변수 사용
+  const patterns = allowedDomains
+    ? allowedDomains.split(',').map(p => p.trim()).filter(p => p.length > 0)
+    : getAllowedPatterns();
 
   // 디버깅 로그 (NODE_ENV 체크)
   if (process.env.NODE_ENV === 'development' || process.env.DEBUG_DOMAIN_CHECK === 'true') {
@@ -110,9 +114,13 @@ export function isAllowedHost(hostname: string): boolean {
 /**
  * Request의 Origin 또는 Referer에서 호스트 검증
  * @param request - NextRequest 객체
+ * @param allowedDomains - Website별 허용된 도메인 목록
  * @returns 검증 결과
  */
-export function verifyRequest(request: Request | NextRequest): {
+export function verifyRequest(
+  request: Request | NextRequest,
+  allowedDomains?: string,
+): {
   allowed: boolean;
   hostname?: string;
   reason?: string;
@@ -134,7 +142,7 @@ export function verifyRequest(request: Request | NextRequest): {
         // eslint-disable-next-line no-console
         console.log('[verifyRequest] Checking origin hostname:', url.hostname);
       }
-      const allowed = isAllowedHost(url.hostname);
+      const allowed = isAllowedHost(url.hostname, allowedDomains);
       if (process.env.NODE_ENV === 'development' || process.env.DEBUG_DOMAIN_CHECK === 'true') {
         // eslint-disable-next-line no-console
         console.log('[verifyRequest] Origin allowed?', allowed);
@@ -163,7 +171,7 @@ export function verifyRequest(request: Request | NextRequest): {
         // eslint-disable-next-line no-console
         console.log('[verifyRequest] Checking referer hostname:', url.hostname);
       }
-      const allowed = isAllowedHost(url.hostname);
+      const allowed = isAllowedHost(url.hostname, allowedDomains);
       if (process.env.NODE_ENV === 'development' || process.env.DEBUG_DOMAIN_CHECK === 'true') {
         // eslint-disable-next-line no-console
         console.log('[verifyRequest] Referer allowed?', allowed);

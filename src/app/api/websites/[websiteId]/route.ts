@@ -33,6 +33,7 @@ export async function POST(
   const schema = z.object({
     name: z.string(),
     domain: z.string(),
+    allowedDomains: z.string().max(2000).nullable().optional(),
     shareId: z.string().regex(SHARE_ID_REGEX).nullable().optional(),
   });
 
@@ -43,14 +44,14 @@ export async function POST(
   }
 
   const { websiteId } = await params;
-  const { name, domain, shareId } = body;
+  const { name, domain, allowedDomains, shareId } = body;
 
   if (!(await canUpdateWebsite(auth, websiteId))) {
     return unauthorized();
   }
 
   try {
-    const website = await updateWebsite(websiteId, { name, domain, shareId });
+    const website = await updateWebsite(websiteId, { name, domain, allowedDomains, shareId });
 
     return Response.json(website);
   } catch (e: any) {

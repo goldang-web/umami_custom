@@ -53,6 +53,17 @@ export function WebsiteEditForm({ websiteId, onSave }: { websiteId: string; onSa
           <TextField />
         </FormInput>
       </FormRow>
+      <FormRow label="Allowed Domains">
+        <FormInput
+          data-test="input-allowed-domains"
+          name="allowedDomains"
+        >
+          <TextField placeholder="example.com, shop.io (comma separated)" />
+        </FormInput>
+        <div style={{ fontSize: '12px', color: '#666', marginTop: '8px' }}>
+          입력한 도메인과 모든 서브도메인이 자동으로 허용됩니다. 예: mail.my 입력 시 *.mail.my 모두 허용
+        </div>
+      </FormRow>
       <FormButtons>
         <SubmitButton data-test="button-submit" variant="primary">
           {formatMessage(labels.save)}

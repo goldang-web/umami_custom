@@ -36,24 +36,6 @@ const schema = z.object({
 
 export async function POST(request: Request) {
   try {
-    // 환경변수 디버깅
-    if (process.env.NODE_ENV === 'development' || process.env.DEBUG_DOMAIN_CHECK === 'true') {
-      // eslint-disable-next-line no-console
-      console.log('[API] ALLOWED_HOST_PATTERNS from env:', process.env.ALLOWED_HOST_PATTERNS);
-    }
-
-    // 도메인 검증
-    const verificationResult = verifyRequest(request);
-    logVerification(verificationResult);
-
-    if (!verificationResult.allowed) {
-      if (process.env.NODE_ENV === 'development' || process.env.DEBUG_DOMAIN_CHECK === 'true') {
-        // eslint-disable-next-line no-console
-        console.log('[API] Request blocked:', verificationResult.reason);
-      }
-      return forbidden(verificationResult.reason);
-    }
-
     const { body, error } = await parseRequest(request, schema, { skipAuth: true });
 
     if (error) {
@@ -96,12 +78,22 @@ export async function POST(request: Request) {
     }
 
     // Find website
-    if (!cache?.websiteId) {
-      const website = await fetchWebsite(websiteId);
+    const website = await fetchWebsite(websiteId);
 
-      if (!website) {
-        return badRequest('Website not found.');
+    if (!website) {
+      return badRequest('Website not found.');
+    }
+
+    // Website별 도메인 검증
+    const verificationResult = verifyRequest(request, website.allowedDomains || undefined);
+    logVerification(verificationResult);
+
+    if (!verificationResult.allowed) {
+      if (process.env.NODE_ENV === 'development' || process.env.DEBUG_DOMAIN_CHECK === 'true') {
+        // eslint-disable-next-line no-console
+        console.log('[API] Request blocked for website', websiteId, ':', verificationResult.reason);
       }
+      return forbidden(verificationResult.reason);
     }
 
     // Client info
