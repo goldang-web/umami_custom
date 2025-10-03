@@ -5,6 +5,17 @@ import { NextRequest } from 'next/server';
  * ALLOWED_HOST_PATTERNS 환경변수에서 허용된 도메인 패턴을 읽어 검증
  */
 
+function parsePatterns(value?: string | null): string[] {
+  if (!value) {
+    return [];
+  }
+
+  return value
+    .split(/[\r\n,]+/)
+    .map(pattern => pattern.trim())
+    .filter(Boolean);
+}
+
 /**
  * 와일드카드 패턴을 정규표현식으로 변환
  * @param pattern - 와일드카드 패턴 (예: *.mt8282.com)
@@ -28,24 +39,19 @@ function getAllowedPatterns(): string[] {
     return [];
   }
 
-  // 쉼표로 구분된 패턴들을 배열로 변환 (공백 제거)
-  return patterns
-    .split(',')
-    .map(p => p.trim())
-    .filter(p => p.length > 0);
+  // 쉼표 또는 줄바꿈으로 구분된 패턴들을 배열로 변환 (공백 제거)
+  return parsePatterns(patterns);
 }
 
 /**
  * 호스트가 허용된 패턴과 일치하는지 확인
  * @param hostname - 확인할 호스트명
- * @param allowedDomains - Website별 허용된 도메인 목록 (쉼표 구분)
+ * @param allowedDomains - Website별 허용된 도메인 목록 (쉼표 또는 줄바꿈 구분)
  * @returns 허용 여부
  */
 export function isAllowedHost(hostname: string, allowedDomains?: string): boolean {
   // Website별 허용 도메인이 있으면 우선 사용, 없으면 환경변수 사용
-  const patterns = allowedDomains
-    ? allowedDomains.split(',').map(p => p.trim()).filter(p => p.length > 0)
-    : getAllowedPatterns();
+  const patterns = allowedDomains ? parsePatterns(allowedDomains) : getAllowedPatterns();
 
   // 디버깅 로그 (NODE_ENV 체크)
   if (process.env.NODE_ENV === 'development' || process.env.DEBUG_DOMAIN_CHECK === 'true') {

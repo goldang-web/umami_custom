@@ -1,8 +1,41 @@
-import { useContext, useRef } from 'react';
-import { SubmitButton, Form, FormInput, FormRow, FormButtons, TextField } from 'react-basics';
+import { useContext, useMemo, useRef } from 'react';
+import {
+  SubmitButton,
+  Form,
+  FormInput,
+  FormRow,
+  FormButtons,
+  TextField,
+  TextArea,
+} from 'react-basics';
 import { useApi, useMessages, useModified } from '@/components/hooks';
 import { DOMAIN_REGEX } from '@/lib/constants';
 import { WebsiteContext } from '@/app/(main)/websites/[websiteId]/WebsiteProvider';
+
+function parseAllowedDomains(value?: string | null): string[] {
+  if (!value) {
+    return [];
+  }
+
+  return value
+    .split(/[\r\n,]+/)
+    .map(item => item.trim())
+    .filter(Boolean);
+}
+
+function formatAllowedDomainsForDisplay(value?: string | null): string {
+  return parseAllowedDomains(value).join('\n');
+}
+
+function formatAllowedDomainsForSubmit(value?: string | null): string | null {
+  const domains = parseAllowedDomains(value);
+
+  if (domains.length === 0) {
+    return null;
+  }
+
+  return domains.join(',');
+}
 
 export function WebsiteEditForm({ websiteId, onSave }: { websiteId: string; onSave?: () => void }) {
   const website = useContext(WebsiteContext);
@@ -13,11 +46,29 @@ export function WebsiteEditForm({ websiteId, onSave }: { websiteId: string; onSa
   });
   const ref = useRef(null);
   const { touch } = useModified();
+  const formError = typeof error === 'string' ? error : error?.message;
+
+  const initialValues = useMemo(() => {
+    if (!website) {
+      return website;
+    }
+
+    return {
+      ...website,
+      allowedDomains: formatAllowedDomainsForDisplay(website.allowedDomains),
+    };
+  }, [website]);
 
   const handleSubmit = async (data: any) => {
-    mutate(data, {
+    const formattedDomains = formatAllowedDomainsForDisplay(data.allowedDomains);
+    const payload = {
+      ...data,
+      allowedDomains: formatAllowedDomainsForSubmit(data.allowedDomains),
+    };
+
+    mutate(payload, {
       onSuccess: async () => {
-        ref.current.reset(data);
+        ref.current.reset({ ...data, allowedDomains: formattedDomains });
         touch(`website:${website.id}`);
         onSave?.();
       },
@@ -25,7 +76,7 @@ export function WebsiteEditForm({ websiteId, onSave }: { websiteId: string; onSa
   };
 
   return (
-    <Form ref={ref} onSubmit={handleSubmit} error={error} values={website}>
+    <Form ref={ref} onSubmit={handleSubmit} error={formError} values={initialValues}>
       <FormRow label={formatMessage(labels.websiteId)}>
         <TextField data-test="text-field-websiteId" value={website?.id} readOnly allowCopy />
       </FormRow>
@@ -54,14 +105,12 @@ export function WebsiteEditForm({ websiteId, onSave }: { websiteId: string; onSa
         </FormInput>
       </FormRow>
       <FormRow label="Allowed Domains">
-        <FormInput
-          data-test="input-allowed-domains"
-          name="allowedDomains"
-        >
-          <TextField placeholder="example.com, shop.io (comma separated)" />
+        <FormInput data-test="input-allowed-domains" name="allowedDomains">
+          <TextArea rows={5} placeholder="example.com\nshop.io\n*.service.com" />
         </FormInput>
         <div style={{ fontSize: '12px', color: '#666', marginTop: '8px' }}>
-          입력한 도메인과 모든 서브도메인이 자동으로 허용됩니다. 예: mail.my 입력 시 *.mail.my 모두 허용
+          각 줄에 하나의 도메인을 입력하세요. 입력한 도메인과 모든 서브도메인이 자동으로 허용됩니다.
+          예: mail.my 입력 시 *.mail.my 모두 허용
         </div>
       </FormRow>
       <FormButtons>

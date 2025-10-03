@@ -9,13 +9,19 @@ const selector = (state: { shareToken: { token?: string } }) => state.shareToken
 
 async function handleResponse(res: FetchResponse): Promise<any> {
   if (!res.ok) {
-    return Promise.reject(new Error(res.error?.error || res.error || 'Unexpectd error.'));
+    const message =
+      res.error?.error?.message ||
+      res.error?.message ||
+      (typeof res.error === 'string' ? res.error : null) ||
+      'Unexpected error.';
+
+    return Promise.reject(message);
   }
   return Promise.resolve(res.data);
 }
 
 function handleError(err: Error | string) {
-  return Promise.reject((err as Error)?.message || err || null);
+  return Promise.reject((err as Error)?.message || err || 'Unexpected error.');
 }
 
 export function useApi() {

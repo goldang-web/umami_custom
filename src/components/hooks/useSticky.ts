@@ -6,8 +6,13 @@ export function useSticky({ enabled = true, threshold = 1 }) {
 
   useEffect(() => {
     let observer: IntersectionObserver | undefined;
-    const handler: IntersectionObserverCallback = ([entry]) =>
+    const handler = ([entry]: IntersectionObserverEntry[]) => {
+      if (!entry) {
+        return;
+      }
+
       setIsSticky(entry.intersectionRatio < threshold);
+    };
 
     if (enabled && ref.current) {
       observer = new IntersectionObserver(handler, { threshold: [threshold] });
