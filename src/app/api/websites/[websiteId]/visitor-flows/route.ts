@@ -490,9 +490,15 @@ export async function GET(
         : flow.visit_date
         ? formatInTimeZone(new Date(flow.visit_date), KST_TIMEZONE, 'yyyy-MM-dd')
         : formatInTimeZone(new Date(), KST_TIMEZONE, 'yyyy-MM-dd');
+      const visitTime = firstVisitDate
+        ? formatInTimeZone(firstVisitDate, KST_TIMEZONE, 'HH:mm:ss')
+        : flow.first_visit
+        ? formatInTimeZone(new Date(flow.first_visit), KST_TIMEZONE, 'HH:mm:ss')
+        : '';
 
       return {
         date: visitDate,
+        firstVisitTime: visitTime,
         ip: flow.client_ip,
         country: flow.country_code || 'unknown',
         referrer: flow.initial_referrer || 'direct',

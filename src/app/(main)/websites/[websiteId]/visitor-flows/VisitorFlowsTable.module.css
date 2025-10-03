@@ -224,6 +224,22 @@
   font-size: 0.9rem;
 }
 
+.dateCell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.dateText {
+  color: var(--font-color100);
+  font-weight: 600;
+}
+
+.timeText {
+  font-size: 0.78rem;
+  color: var(--font-color300);
+}
+
 .noData {
   text-align: center;
   padding: 40px !important;

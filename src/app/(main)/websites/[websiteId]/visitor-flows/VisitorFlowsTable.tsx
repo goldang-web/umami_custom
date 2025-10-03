@@ -498,7 +498,14 @@ export default function VisitorFlowsTable({ websiteId }: { websiteId: string }) 
                     onClick={() => handleRowClick(flow)}
                     className={styles.clickable}
                   >
-                    <td>{format(new Date(flow.date), 'MM-dd')}</td>
+                    <td className={styles.dateCell}>
+                      <span className={styles.dateText}>
+                        {format(new Date(flow.date), 'MM-dd')}
+                      </span>
+                      {flow.firstVisitTime && (
+                        <span className={styles.timeText}>{flow.firstVisitTime}</span>
+                      )}
+                    </td>
                     <td className={styles.country}>
                       <div
                         style={{
