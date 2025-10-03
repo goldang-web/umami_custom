@@ -10,11 +10,77 @@ import { useState, useEffect } from 'react';
 import styles from './ReferrersTable.module.css';
 
 const DIRECT_KEY = 'direct';
+const DIRECT_LABEL = '직접유입';
 const VALID_VIEWS = ['referrer', 'domain-grouped', 'domain-summary'] as const;
 type ViewKey = (typeof VALID_VIEWS)[number];
 
+const COMMON_SECOND_LEVEL_TLDS = new Set([
+  'co.uk',
+  'org.uk',
+  'ac.uk',
+  'gov.uk',
+  'co.kr',
+  'or.kr',
+  'go.kr',
+  'co.jp',
+  'or.jp',
+  'go.jp',
+  'com.au',
+  'com.br',
+  'com.cn',
+  'com.tw',
+  'com.hk',
+  'com.sg',
+]);
+
 const isValidView = (value: unknown): value is ViewKey => {
   return VALID_VIEWS.includes(value as ViewKey);
+};
+
+const getRootDomain = (hostname: string | null | undefined): string => {
+  if (!hostname) {
+    return '';
+  }
+
+  const lowerHost = hostname.toLowerCase();
+
+  if (lowerHost === 'localhost' || /^(\d{1,3}\.){3}\d{1,3}$/.test(lowerHost)) {
+    return lowerHost;
+  }
+
+  const parts = lowerHost.split('.');
+
+  if (parts.length <= 2) {
+    return lowerHost;
+  }
+
+  const lastTwo = parts.slice(-2).join('.');
+
+  if (COMMON_SECOND_LEVEL_TLDS.has(lastTwo)) {
+    return parts.slice(-3).join('.');
+  }
+
+  return lastTwo;
+};
+
+const parseHostname = (value: string | null | undefined): string => {
+  if (!value) {
+    return '';
+  }
+
+  const trimmed = value.trim();
+
+  if (!trimmed) {
+    return '';
+  }
+
+  try {
+    const url = trimmed.includes('://') ? new URL(trimmed) : new URL(`https://${trimmed}`);
+    return url.hostname;
+  } catch (err) {
+    const sanitized = trimmed.replace(/^\/+/, '');
+    return sanitized.split('/')[0] || '';
+  }
 };
 
 export interface ReferrersTableProps extends MetricsTableProps {
@@ -36,6 +102,8 @@ export function ReferrersTable({
   const { showToast } = useToasts();
   const [expandedDomains, setExpandedDomains] = useState<Set<string>>(new Set());
   const [expandedDirectGroups, setExpandedDirectGroups] = useState<Set<string>>(new Set());
+  const [expandedSummaryDomains, setExpandedSummaryDomains] = useState<Set<string>>(new Set());
+  const [expandedSummarySources, setExpandedSummarySources] = useState<Set<string>>(new Set());
   const [internalView, setInternalView] = useState<ViewKey>(
     isValidView(defaultView) ? (defaultView as ViewKey) : 'referrer',
   );
@@ -49,6 +117,13 @@ export function ReferrersTable({
       setInternalView(isValidView(defaultView) ? (defaultView as ViewKey) : 'referrer');
     }
   }, [view, defaultView]);
+
+  useEffect(() => {
+    if (currentView !== 'domain-summary') {
+      setExpandedSummaryDomains(new Set());
+      setExpandedSummarySources(new Set());
+    }
+  }, [currentView]);
 
   const handleSelect = (key: any) => {
     setInternalView(key);
@@ -180,6 +255,37 @@ export function ReferrersTable({
     });
   };
 
+  const toggleSummaryDomain = (domain: string) => {
+    setExpandedSummaryDomains(prev => {
+      const next = new Set(prev);
+      if (next.has(domain)) {
+        next.delete(domain);
+        setExpandedSummarySources(prevSources => {
+          const filtered = new Set(
+            Array.from(prevSources).filter(key => !key.startsWith(`${domain}:`)),
+          );
+          return filtered;
+        });
+      } else {
+        next.add(domain);
+      }
+      return next;
+    });
+  };
+
+  const toggleSummarySource = (domain: string, sourceKey: string) => {
+    const key = `${domain}:${sourceKey}`;
+    setExpandedSummarySources(prev => {
+      const next = new Set(prev);
+      if (next.has(key)) {
+        next.delete(key);
+      } else {
+        next.add(key);
+      }
+      return next;
+    });
+  };
+
   const copyToClipboard = async (domain: string) => {
     try {
       await navigator.clipboard.writeText(domain);
@@ -197,7 +303,7 @@ export function ReferrersTable({
 
     if (view === 'grouped') {
       if (referrer === DIRECT_KEY) {
-        return formatMessage(labels.direct);
+        return DIRECT_LABEL;
       }
 
       if (referrer === '_other') {
@@ -213,69 +319,177 @@ export function ReferrersTable({
     }
 
     if (currentView === 'domain-summary') {
-      const domain = data.domain || data.x;
-      const isDirectDomain = domain === DIRECT_KEY || !domain;
-      const filterKey = data.filterId || 'referrer';
-      const filterValue = data.filterValue || domain || DIRECT_KEY;
-      const displayText = isDirectDomain ? formatMessage(labels.direct) : domain;
+      if (data.isSummaryDomain) {
+        const domain = data.domain;
+        const isExpanded = expandedSummaryDomains.has(domain);
+        const canExpand = data.canExpand;
 
-      return (
-        <Flexbox alignItems="center" gap={10} justifyContent="space-between">
-          <Flexbox alignItems="center" gap={10} style={{ flex: 1 }}>
-            <FilterLink
-              id={filterKey}
-              value={filterValue}
-              label={
-                <Flexbox alignItems="center" gap={10}>
-                  <Favicon domain={isDirectDomain ? null : domain} />
-                  <Text style={{ fontWeight: 'bold' }}>{displayText}</Text>
-                </Flexbox>
-              }
-            />
-            {!isDirectDomain && domain && (
-              <>
-                <a
-                  href={`https://${domain}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    color: 'inherit',
-                    textDecoration: 'none',
-                    cursor: 'pointer',
-                  }}
-                  onClick={e => e.stopPropagation()}
-                >
-                  <Icon size="sm">
-                    <Icons.External />
-                  </Icon>
-                </a>
-                <button
-                  onClick={e => {
-                    e.stopPropagation();
-                    copyToClipboard(domain);
-                  }}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    background: 'transparent',
-                    border: 'none',
-                    cursor: 'pointer',
-                    padding: '4px',
-                    color: 'inherit',
-                  }}
-                  title={`Copy ${domain}`}
-                >
-                  <Icon size="sm">
-                    <Icons.Copy />
-                  </Icon>
-                </button>
-              </>
+        return (
+          <Flexbox alignItems="center" gap={10} justifyContent="space-between">
+            <Flexbox alignItems="center" gap={10} style={{ flex: 1 }}>
+              <FilterLink
+                id="host"
+                value={domain}
+                label={
+                  <Flexbox alignItems="center" gap={10}>
+                    <Favicon domain={domain} />
+                    <Text style={{ fontWeight: 'bold' }}>{domain}</Text>
+                  </Flexbox>
+                }
+              />
+              <a
+                href={`https://${domain}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  color: 'inherit',
+                  textDecoration: 'none',
+                  cursor: 'pointer',
+                }}
+                onClick={e => e.stopPropagation()}
+              >
+                <Icon size="sm">
+                  <Icons.External />
+                </Icon>
+              </a>
+              <button
+                onClick={e => {
+                  e.stopPropagation();
+                  copyToClipboard(domain);
+                }}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  background: 'transparent',
+                  border: 'none',
+                  cursor: 'pointer',
+                  padding: '4px',
+                  color: 'inherit',
+                }}
+                title={`Copy ${domain}`}
+              >
+                <Icon size="sm">
+                  <Icons.Copy />
+                </Icon>
+              </button>
+            </Flexbox>
+            {canExpand && (
+              <Button
+                variant="quiet"
+                onClick={e => {
+                  e.stopPropagation();
+                  toggleSummaryDomain(domain);
+                }}
+              >
+                <Icon size="sm" rotate={isExpanded ? 90 : 0}>
+                  <Icons.ArrowRight />
+                </Icon>
+              </Button>
             )}
           </Flexbox>
-        </Flexbox>
-      );
+        );
+      }
+
+      if (data.isSummarySource) {
+        const domain = data.domain;
+        const sourceKey = data.sourceKey;
+        const isExpanded = expandedSummarySources.has(`${domain}:${sourceKey}`);
+        const canExpand = data.canExpand;
+        const isDirectSource = data.isDirectSource;
+        const label = isDirectSource ? DIRECT_LABEL : data.sourceLabel;
+        const filterKey = data.filterId || 'referrer';
+        const filterValue = data.filterValue || data.sourceLabel;
+
+        return (
+          <div className={styles.subItem}>
+            <Flexbox alignItems="center" gap={10} justifyContent="space-between">
+              <Flexbox alignItems="center" gap={10} style={{ flex: 1 }}>
+                <FilterLink
+                  id={filterKey}
+                  value={filterValue}
+                  label={
+                    <Flexbox alignItems="center" gap={10}>
+                      <Favicon domain={isDirectSource ? null : data.sourceLabel} />
+                      <Text style={{ fontWeight: 'bold' }}>{label}</Text>
+                    </Flexbox>
+                  }
+                />
+                {!isDirectSource && data.sourceLabel && (
+                  <button
+                    onClick={e => {
+                      e.stopPropagation();
+                      copyToClipboard(data.sourceLabel);
+                    }}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      background: 'transparent',
+                      border: 'none',
+                      cursor: 'pointer',
+                      padding: '4px',
+                      color: 'inherit',
+                    }}
+                    title={`Copy ${data.sourceLabel}`}
+                  >
+                    <Icon size="sm">
+                      <Icons.Copy />
+                    </Icon>
+                  </button>
+                )}
+              </Flexbox>
+              {canExpand && (
+                <Button
+                  variant="quiet"
+                  onClick={e => {
+                    e.stopPropagation();
+                    toggleSummarySource(domain, sourceKey);
+                  }}
+                >
+                  <Icon size="sm" rotate={isExpanded ? 90 : 0}>
+                    <Icons.ArrowRight />
+                  </Icon>
+                </Button>
+              )}
+            </Flexbox>
+          </div>
+        );
+      }
+
+      if (data.isSummaryHost) {
+        const label = data.hostLabel || data.x;
+
+        return (
+          <div className={styles.subSubItem}>
+            <Flexbox alignItems="center" gap={10} justifyContent="space-between">
+              <FilterLink id="host" value={label} label={label}>
+                <Favicon domain={label} />
+              </FilterLink>
+              <button
+                onClick={e => {
+                  e.stopPropagation();
+                  copyToClipboard(label);
+                }}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  background: 'transparent',
+                  border: 'none',
+                  cursor: 'pointer',
+                  padding: '4px',
+                  color: 'inherit',
+                }}
+                title={`Copy ${label}`}
+              >
+                <Icon size="sm">
+                  <Icons.Copy />
+                </Icon>
+              </button>
+            </Flexbox>
+          </div>
+        );
+      }
     }
 
     // 도메인 그룹화 뷰일 때
@@ -295,7 +509,7 @@ export function ReferrersTable({
                   <Flexbox alignItems="center" gap={10}>
                     <Favicon domain={isDirectDomain ? null : data.domain} />
                     <Text style={{ fontWeight: 'bold' }}>
-                      {isDirectDomain ? formatMessage(labels.direct) : data.domain}
+                      {isDirectDomain ? DIRECT_LABEL : data.domain}
                     </Text>
                   </Flexbox>
                 }
@@ -466,7 +680,7 @@ export function ReferrersTable({
     const displayLabel = isDirectReferrer
       ? isDirectHost && targetLabel
         ? targetLabel
-        : formatMessage(labels.direct)
+        : DIRECT_LABEL
       : !referrer
       ? formatMessage(labels.none)
       : targetLabel;
@@ -586,120 +800,261 @@ export function ReferrersTable({
   };
 
   const domainSummaryFilter = (data: any[]) => {
-    type SummaryEntry = {
+    type HostEntry = { host: string; visitors: number };
+    type SourceEntry = {
+      key: string;
+      label: string;
+      visitors: number;
+      bounceSum: number;
+      bounceWeight: number;
+      filterId?: string;
+      filterValue?: string;
+      isDirect: boolean;
+      hosts: Map<string, HostEntry>;
+    };
+    type DomainEntry = {
       domain: string;
       visitors: number;
       bounceSum: number;
       bounceWeight: number;
-      filterId: string;
-      filterValue: string;
-      isDirect: boolean;
+      sources: Map<string, SourceEntry>;
     };
 
-    const summaryMap = new Map<string, SummaryEntry>();
+    const domainMap = new Map<string, DomainEntry>();
 
-    const addEntry = (
-      domain: string | null | undefined,
-      visitors: number,
-      bounceRate: number | null | undefined,
-      options: { filterId?: string; filterValue?: string; isDirect?: boolean } = {},
-    ) => {
-      if (!domain) {
-        return;
-      }
-
-      const key = domain;
-      if (!summaryMap.has(key)) {
-        summaryMap.set(key, {
-          domain: key,
-          visitors: 0,
-          bounceSum: 0,
-          bounceWeight: 0,
-          filterId: options.filterId || 'referrer',
-          filterValue: options.filterValue || key,
-          isDirect: options.isDirect ?? false,
-        });
-      }
-
-      const entry = summaryMap.get(key)!;
+    const addDomainVisitors = (entry: DomainEntry, visitors: number, bounceRate: number | null) => {
       entry.visitors += visitors;
-
       if (typeof bounceRate === 'number' && !Number.isNaN(bounceRate)) {
         entry.bounceSum += bounceRate * visitors;
         entry.bounceWeight += visitors;
       }
+    };
+
+    const addSourceVisitors = (entry: SourceEntry, visitors: number, bounceRate: number | null) => {
+      entry.visitors += visitors;
+      if (typeof bounceRate === 'number' && !Number.isNaN(bounceRate)) {
+        entry.bounceSum += bounceRate * visitors;
+        entry.bounceWeight += visitors;
+      }
+    };
+
+    const addHostVisitors = (entry: SourceEntry, host: string, visitors: number) => {
+      if (!host) {
+        return;
+      }
+      if (!entry.hosts.has(host)) {
+        entry.hosts.set(host, { host, visitors: 0 });
+      }
+      const hostEntry = entry.hosts.get(host)!;
+      hostEntry.visitors += visitors;
+    };
+
+    const ensureDomainEntry = (domain: string): DomainEntry | null => {
+      if (!domain) {
+        return null;
+      }
+      if (!domainMap.has(domain)) {
+        domainMap.set(domain, {
+          domain,
+          visitors: 0,
+          bounceSum: 0,
+          bounceWeight: 0,
+          sources: new Map(),
+        });
+      }
+      return domainMap.get(domain)!;
+    };
+
+    const ensureSourceEntry = (
+      domainEntry: DomainEntry,
+      key: string,
+      label: string,
+      options: { filterId?: string; filterValue?: string; isDirect?: boolean } = {},
+    ): SourceEntry => {
+      if (!domainEntry.sources.has(key)) {
+        domainEntry.sources.set(key, {
+          key,
+          label,
+          visitors: 0,
+          bounceSum: 0,
+          bounceWeight: 0,
+          filterId: options.filterId,
+          filterValue: options.filterValue,
+          isDirect: options.isDirect ?? false,
+          hosts: new Map(),
+        });
+      }
+
+      const sourceEntry = domainEntry.sources.get(key)!;
+      sourceEntry.label = label || sourceEntry.label;
 
       if (options.filterId) {
-        entry.filterId = options.filterId;
+        sourceEntry.filterId = options.filterId;
       }
 
       if (options.filterValue) {
-        entry.filterValue = options.filterValue;
+        sourceEntry.filterValue = options.filterValue;
       }
 
-      if (typeof options.isDirect === 'boolean' && options.isDirect) {
-        entry.isDirect = true;
+      if (typeof options.isDirect === 'boolean') {
+        sourceEntry.isDirect = options.isDirect;
       }
+
+      return sourceEntry;
     };
 
     data.forEach((item: any) => {
       const visitors = Number(item?.y) || 0;
-      const bounceRate = item?.bounce_rate;
+      const bounceRate = typeof item?.bounce_rate === 'number' ? Number(item.bounce_rate) : null;
 
       if (
         item?.isDirect &&
         Array.isArray(item.directHostGroups) &&
         item.directHostGroups.length > 0
       ) {
-        item.directHostGroups.forEach((group: { domain: string; visitors: number }) => {
-          if (!group?.domain) {
-            return;
-          }
-          addEntry(group.domain, Number(group.visitors) || 0, bounceRate, {
-            filterId: 'host',
-            filterValue: group.domain,
-            isDirect: true,
-          });
-        });
+        item.directHostGroups.forEach(
+          (group: { domain: string; visitors: number; hosts: any[] }) => {
+            if (!group?.domain) {
+              return;
+            }
 
-        if (item.hostRemainder && item.hostRemainder > 0) {
-          addEntry(DIRECT_KEY, Number(item.hostRemainder) || 0, bounceRate, {
-            filterId: 'referrer',
-            filterValue: DIRECT_KEY,
-            isDirect: true,
-          });
-        }
+            const domainEntry = ensureDomainEntry(group.domain);
+
+            if (!domainEntry) {
+              return;
+            }
+
+            const groupVisitors = Number(group.visitors) || 0;
+            addDomainVisitors(domainEntry, groupVisitors, bounceRate);
+
+            const sourceEntry = ensureSourceEntry(domainEntry, DIRECT_KEY, DIRECT_LABEL, {
+              filterId: 'referrer',
+              filterValue: DIRECT_KEY,
+              isDirect: true,
+            });
+
+            addSourceVisitors(sourceEntry, groupVisitors, bounceRate);
+
+            if (Array.isArray(group.hosts)) {
+              group.hosts.forEach((hostItem: { host: string; visitors: number }) => {
+                const hostName = hostItem?.host;
+                const hostVisitors = Number(hostItem?.visitors) || 0;
+                addHostVisitors(sourceEntry, hostName, hostVisitors);
+              });
+            }
+          },
+        );
 
         return;
       }
 
-      const domain = extractDomain(item?.x);
+      if (typeof item?.x !== 'string') {
+        return;
+      }
 
-      if (domain) {
-        addEntry(domain, visitors, bounceRate, {
-          filterId: 'referrer',
-          filterValue: domain,
-        });
-      } else if (item?.isDirect) {
-        addEntry(DIRECT_KEY, visitors, bounceRate, {
-          filterId: 'referrer',
-          filterValue: DIRECT_KEY,
-          isDirect: true,
+      const referrer = item.x;
+
+      if (!referrer.includes(' → ')) {
+        return;
+      }
+
+      const [sourcePartRaw, targetPartRaw] = referrer.split(' → ');
+      const sourceHost = parseHostname(sourcePartRaw);
+      const sourceRoot = getRootDomain(sourceHost) || sourceHost || sourcePartRaw?.trim();
+      const sourceKey = sourceRoot || 'unknown';
+      const sourceLabel = sourceRoot || sourcePartRaw?.trim() || '기타';
+
+      const targetHost = parseHostname(targetPartRaw);
+      const targetRoot = getRootDomain(targetHost) || targetHost || targetPartRaw?.trim();
+
+      if (!targetRoot) {
+        return;
+      }
+
+      const domainEntry = ensureDomainEntry(targetRoot);
+
+      if (!domainEntry) {
+        return;
+      }
+
+      addDomainVisitors(domainEntry, visitors, bounceRate);
+
+      const sourceEntry = ensureSourceEntry(domainEntry, sourceKey, sourceLabel, {
+        filterId: 'referrer',
+        filterValue: sourcePartRaw?.trim() || sourceLabel,
+      });
+
+      addSourceVisitors(sourceEntry, visitors, bounceRate);
+
+      if (targetHost) {
+        addHostVisitors(sourceEntry, targetHost, visitors);
+      }
+    });
+
+    const result: any[] = [];
+
+    const sortedDomains = Array.from(domainMap.values()).sort((a, b) => b.visitors - a.visitors);
+
+    sortedDomains.forEach(domainEntry => {
+      const domainBounce =
+        domainEntry.bounceWeight > 0 ? domainEntry.bounceSum / domainEntry.bounceWeight : null;
+
+      result.push({
+        x: domainEntry.domain,
+        y: domainEntry.visitors,
+        bounce_rate: domainBounce,
+        isSummaryDomain: true,
+        domain: domainEntry.domain,
+        canExpand: domainEntry.sources.size > 0,
+      });
+
+      if (domainEntry.sources.size > 0 && expandedSummaryDomains.has(domainEntry.domain)) {
+        const sortedSources = Array.from(domainEntry.sources.values()).sort(
+          (a, b) => b.visitors - a.visitors,
+        );
+
+        sortedSources.forEach(sourceEntry => {
+          const sourceBounce =
+            sourceEntry.bounceWeight > 0 ? sourceEntry.bounceSum / sourceEntry.bounceWeight : null;
+          const sourceKey = sourceEntry.key;
+          const expansionKey = `${domainEntry.domain}:${sourceKey}`;
+
+          result.push({
+            x: sourceEntry.label,
+            y: sourceEntry.visitors,
+            bounce_rate: sourceBounce,
+            isSummarySource: true,
+            domain: domainEntry.domain,
+            sourceKey,
+            sourceLabel: sourceEntry.label,
+            filterId: sourceEntry.filterId,
+            filterValue: sourceEntry.filterValue,
+            canExpand: sourceEntry.hosts.size > 0,
+            isDirectSource: sourceEntry.isDirect,
+          });
+
+          if (sourceEntry.hosts.size > 0 && expandedSummarySources.has(expansionKey)) {
+            const sortedHosts = Array.from(sourceEntry.hosts.values()).sort(
+              (a, b) => b.visitors - a.visitors,
+            );
+
+            sortedHosts.forEach(hostEntry => {
+              result.push({
+                x: hostEntry.host,
+                y: hostEntry.visitors,
+                bounce_rate: sourceBounce,
+                isSummaryHost: true,
+                domain: domainEntry.domain,
+                sourceKey,
+                hostLabel: hostEntry.host,
+              });
+            });
+          }
         });
       }
     });
 
-    return Array.from(summaryMap.values())
-      .map(entry => ({
-        x: entry.domain,
-        y: entry.visitors,
-        bounce_rate: entry.bounceWeight > 0 ? entry.bounceSum / entry.bounceWeight : null,
-        domain: entry.domain,
-        filterId: entry.filterId,
-        filterValue: entry.filterValue,
-        isDirect: entry.isDirect,
-      }))
-      .sort((a, b) => b.y - a.y);
+    return result;
   };
 
   return (
