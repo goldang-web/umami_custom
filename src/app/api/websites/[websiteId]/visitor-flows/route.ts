@@ -4,10 +4,49 @@ import prisma from '@/lib/prisma';
 import { unauthorized, badRequest } from '@/lib/response';
 import { endOfDay, startOfDay, subDays } from 'date-fns';
 import { parseISO } from 'date-fns';
+import { utcToZonedTime, zonedTimeToUtc } from 'date-fns-tz';
 import { parseRequest } from '@/lib/request';
 
 // Prisma client 직접 가져오기
 const prismaClient = prisma.client;
+
+const KST_TIMEZONE = 'Asia/Seoul';
+const EPOCH_REGEX = /^\d+$/;
+const HAS_OFFSET_REGEX = /([zZ]|[+-]\d{2}:?\d{2})$/;
+
+// 문자열 형태가 제각각이어도 동일한 KST 일자 범위로 환산한다.
+function normalizeDateParam(value: string, kind: 'start' | 'end'): Date {
+  const trimmed = value.trim();
+
+  if (EPOCH_REGEX.test(trimmed)) {
+    const date = new Date(Number(trimmed));
+    if (Number.isNaN(date.getTime())) {
+      throw new Error('Invalid epoch value');
+    }
+    return date;
+  }
+
+  const hasTimeSeparator = trimmed.includes('T') || trimmed.includes(' ');
+  const hasTimezoneOffset = HAS_OFFSET_REGEX.test(trimmed);
+
+  if (!hasTimeSeparator) {
+    const base = `${trimmed} ${kind === 'start' ? '00:00:00' : '23:59:59.999'}`;
+    return zonedTimeToUtc(base, KST_TIMEZONE);
+  }
+
+  if (!hasTimezoneOffset) {
+    const base = trimmed.replace('T', ' ');
+    return zonedTimeToUtc(base, KST_TIMEZONE);
+  }
+
+  const parsed = parseISO(trimmed);
+
+  if (Number.isNaN(parsed.getTime())) {
+    throw new Error('Invalid ISO value');
+  }
+
+  return parsed;
+}
 
 // Vercel Serverless 최적화
 export const runtime = 'nodejs';
@@ -47,14 +86,18 @@ export async function GET(
     const endParam = searchParams.get('endDate');
 
     if (startParam && endParam) {
-      // ISO 문자열에 포함된 타임존을 그대로 반영
-      startDate = parseISO(startParam);
-      endDate = parseISO(endParam);
+      try {
+        startDate = normalizeDateParam(startParam, 'start');
+        endDate = normalizeDateParam(endParam, 'end');
+      } catch (error) {
+        return badRequest('Invalid date range');
+      }
     } else {
-      // 기본값: 최근 7일
+      // 기본값: 최근 7일 (KST 기준)
       const now = new Date();
-      endDate = endOfDay(now);
-      startDate = startOfDay(subDays(now, 7));
+      const nowInKst = utcToZonedTime(now, KST_TIMEZONE);
+      endDate = zonedTimeToUtc(endOfDay(nowInKst), KST_TIMEZONE);
+      startDate = zonedTimeToUtc(startOfDay(subDays(nowInKst, 7)), KST_TIMEZONE);
     }
 
     // 국가 목록만 요청한 경우
