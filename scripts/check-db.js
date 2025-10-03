@@ -10,6 +10,12 @@ if (process.env.SKIP_DB_CHECK) {
   process.exit(0);
 }
 
+process.env.DIRECT_DATABASE_URL = process.env.DIRECT_DATABASE_URL || process.env.DATABASE_URL;
+
+function isPoolingUrl(url = '') {
+  return /pooler|pgbouncer/i.test(url);
+}
+
 function getDatabaseType(url = process.env.DATABASE_URL) {
   const type = url && url.split(':')[0];
 
@@ -83,7 +89,22 @@ async function checkV1Tables() {
 
 async function applyMigration() {
   if (!process.env.SKIP_DB_MIGRATION) {
-    console.log(execSync('prisma migrate deploy').toString());
+    const migrateEnv = { ...process.env };
+
+    if (
+      isPoolingUrl(process.env.DIRECT_DATABASE_URL) ||
+      (!process.env.DIRECT_DATABASE_URL && isPoolingUrl(process.env.DATABASE_URL))
+    ) {
+      migrateEnv.PRISMA_SCHEMA_DISABLE_ADVISORY_LOCKS =
+        migrateEnv.PRISMA_SCHEMA_DISABLE_ADVISORY_LOCKS || '1';
+      console.log(
+        chalk.yellow(
+          'Connection pooling detected. Running prisma migrate deploy with advisory locks disabled.',
+        ),
+      );
+    }
+
+    console.log(execSync('prisma migrate deploy', { env: migrateEnv }).toString());
 
     success('Database is up to date.');
   }
