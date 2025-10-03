@@ -1,289 +1,356 @@
-# Umami Analytics - 도메인 제한 버전
+# Umami Analytics - Custom Enhanced Version
 
 <p align="center">
   <img src="https://content.umami.is/website/images/umami-logo.png" alt="Umami Logo" width="100">
   <br><br>
-  <strong>🔒 특정 도메인에서만 트래픽을 수집하는 보안 강화된 Umami Analytics</strong>
+  <strong>🚀 Enhanced Umami with Website-Specific Domain Control & Copy Features</strong>
 </p>
 
 ---
 
-## 📋 목차
-- [✨ 주요 기능](#-주요-기능)
-- [🛠 구현 내용](#-구현-내용)
-- [⚙️ 환경변수 설정](#️-환경변수-설정)
-- [🚀 Vercel 배포 가이드](#-vercel-배포-가이드)
-- [📊 사용 방법](#-사용-방법)
-- [🔍 디버깅](#-디버깅)
-- [💡 실제 사용 예시](#-실제-사용-예시)
-- [🔧 기술 스택](#-기술-스택)
+## 📋 Table of Contents
+- [✨ Custom Features](#-custom-features)
+- [🛠 What's Changed](#-whats-changed)
+- [⚙️ Installation](#️-installation)
+- [📊 Usage Guide](#-usage-guide)
+- [🚀 Deployment](#-deployment)
+- [🔧 Configuration](#-configuration)
 
-## ✨ 주요 기능
+---
 
-### 1. 🛡️ 도메인 기반 접근 제어
-- ✅ **허용된 도메인에서만 트래픽 수집** - 무단 트래킹 완벽 차단
-- ✅ **서브도메인 자동 지원** - `mt82.my` 설정 시 `mail.mt82.my`, `shop.mt82.my` 등 모두 자동 허용
-- ✅ **와일드카드 패턴 지원** - `*.example.com` 형식으로 유연한 설정
-- ✅ **Origin/Referer 헤더 검증** - 보안 강화
+## ✨ Custom Features
 
-### 2. 📈 Referrer 추적 개선
-- ✅ **명확한 트래픽 소스 표시**
-  - Direct: `(direct) → example.com/page`
-  - 외부 유입: `google.com → example.com/product`
-- ✅ **서브도메인 간 이동 추적** - 내부 트래픽 흐름 파악
-- ✅ **페이지별 상세 분석** - 정확한 랜딩 페이지 확인
+### 1. 🎯 **Website-Specific Domain Allowlist**
+- **Per-Website Domain Control**: Each website can have its own allowed domain list
+- **Wildcard Subdomain Support**: `mail.my` automatically allows `*.mail.my`
+- **UI Management**: Add/edit domains directly in website settings
+- **Fallback Support**: Uses global `ALLOWED_HOST_PATTERNS` if website allowlist is empty
+- **Security**: Blocks unauthorized domains from sending analytics data
 
-### 3. 🐛 디버깅 및 모니터링
-- ✅ **상세한 디버깅 로그** - 도메인 검증 과정 추적
-- ✅ **프로덕션 로그 지원** - `DEBUG_DOMAIN_CHECK=true`로 활성화
-- ✅ **Vercel Functions 통합** - 실시간 로그 모니터링
+### 2. 📋 **Domain Copy Button**
+- **Quick Copy**: One-click copy domain names from Referrers table
+- **Visual Feedback**: Toast notification on successful copy
+- **Smart Display**: Only shows for valid domains (hides for '(direct)')
 
-## 🛠 구현 내용
+---
 
-### 📁 프로젝트 구조
-```
-src/
-├── lib/
-│   └── middleware/
-│       └── verify.ts          # 도메인 검증 미들웨어 (신규)
-└── app/
-    └── api/
-        └── send/
-            └── route.ts       # 트래픽 수집 API (수정됨)
+## 🛠 What's Changed
+
+### Database Schema
+```sql
+-- Added to 'website' table
+ALTER TABLE website ADD COLUMN allowed_domains VARCHAR(2000);
 ```
 
-### 🔑 핵심 구현 사항
-
-#### 1. **도메인 검증 미들웨어** (`verify.ts`)
-```typescript
-// 주요 함수
-isAllowedHost(hostname)     // 호스트 허용 여부 확인
-verifyRequest(request)       // 요청 검증
-logVerification(result)      // 디버깅 로그
+### Modified Files
+```
+✅ prisma/schema.prisma              # Database schema
+✅ src/app/api/send/route.ts         # Domain verification per website
+✅ src/app/api/websites/route.ts     # Create website with domains
+✅ src/app/api/websites/[websiteId]/route.ts  # Update website domains
+✅ src/lib/middleware/verify.ts      # Domain validation logic
+✅ src/app/(main)/settings/websites/[websiteId]/WebsiteEditForm.tsx  # UI form
+✅ src/components/metrics/ReferrersTable.tsx  # Copy button feature
 ```
 
-**특징:**
-- 메인 도메인 입력 → 모든 서브도메인 자동 허용
-- 와일드카드 패턴 지원
-- Origin과 Referer 헤더 모두 체크
+---
 
-#### 2. **트래픽 수집 API 개선** (`route.ts`)
-- Referrer 표시 형식 개선
-- Direct 트래픽 명시적 표시
-- 디버깅 로그 추가
+## ⚙️ Installation
 
-## ⚙️ 환경변수 설정
+### Prerequisites
+- Node.js 18+
+- PostgreSQL database (Neon, Supabase, or local)
 
-### 필수 환경변수
+### Setup
 
-| 변수명 | 설명 | 예시 |
-|--------|------|------|
-| `DATABASE_URL` | PostgreSQL 연결 문자열 | `postgresql://...` |
-| `ALLOWED_HOST_PATTERNS` | 허용할 도메인 목록 (쉼표 구분) | `via119.love,hera119.com,mt82.my` |
-| `APP_SECRET` | JWT 시크릿 키 | 랜덤 문자열 |
-| `CLIENT_IP_HEADER` | 클라이언트 IP 헤더 | `x-forwarded-for` (Vercel용) |
-
-### 선택적 환경변수
-
-| 변수명 | 설명 | 기본값 |
-|--------|------|--------|
-| `DEBUG_DOMAIN_CHECK` | 디버깅 로그 활성화 | `false` |
-| `STRICT_DOMAIN_CHECK` | 엄격 모드 (헤더 없으면 차단) | `false` |
-| `DISABLE_BOT_CHECK` | 봇 체크 비활성화 | `false` |
-| `REMOVE_TRAILING_SLASH` | URL 후행 슬래시 제거 | `false` |
-
-### 📝 도메인 패턴 형식
-
-| 패턴 | 허용되는 도메인 | 설명 |
-|------|----------------|------|
-| `example.com` | `example.com`, `*.example.com` | 메인 + 모든 서브도메인 |
-| `*.example.com` | `sub.example.com`, `api.example.com` | 서브도메인만 (메인 제외) |
-| `api.example.com` | `api.example.com` | 정확히 일치하는 도메인만 |
-
-## 🚀 Vercel 배포 가이드
-
-### 1️⃣ GitHub 저장소 준비
+1. **Clone the repository**
 ```bash
-git clone https://github.com/your-username/umami-wildcard.git
-cd umami-wildcard
-git remote add origin https://github.com/your-username/umami-wildcard.git
-git push -u origin main
+git clone https://github.com/DokGae/umami-custom.git
+cd umami-custom
 ```
 
-### 2️⃣ Vercel Import
-1. [Vercel Dashboard](https://vercel.com/dashboard) 접속
-2. **"Import Project"** 클릭
-3. GitHub 저장소 선택
-
-### 3️⃣ 데이터베이스 설정
-
-#### Supabase 사용 (권장)
-1. [Supabase](https://supabase.com) 프로젝트 생성
-2. Settings → Database → Connection String 복사
-3. `DATABASE_URL`에 설정
-
-#### Vercel Postgres 사용
-1. Storage 탭 → Create Database → Postgres
-2. 자동 생성된 URL 사용
-
-### 4️⃣ 환경변수 설정
-Settings → Environment Variables에서:
+2. **Install dependencies**
 ```bash
-DATABASE_URL=postgresql://...
-ALLOWED_HOST_PATTERNS=via119.love,hera119.com,mt82.my,herahera.my
-APP_SECRET=your-random-secret-here
-CLIENT_IP_HEADER=x-forwarded-for
-DEBUG_DOMAIN_CHECK=true  # 초기 테스트용
+npm install
 ```
 
-### 5️⃣ Deploy
-환경변수 저장 → Deploy 클릭
+3. **Configure environment**
+```bash
+# Copy environment template
+cp .env.example .env
 
-## 📊 사용 방법
+# Edit .env with your settings
+DATABASE_URL=postgresql://user:password@host:5432/dbname?sslmode=require
+APP_SECRET=your-random-secret-key
+```
 
-### 1. 트래킹 코드 설치
+4. **Initialize database**
+```bash
+# Push schema to database
+npx prisma db push
 
-**✅ 권장 방식 (Vercel 기본 도메인):**
+# Generate Prisma client
+npx prisma generate
+```
+
+5. **Run development server**
+```bash
+npm run dev
+```
+
+Visit: `http://localhost:3000`
+
+---
+
+## 📊 Usage Guide
+
+### 1. Add Tracking Code to Your Website
+
+**Basic Installation:**
 ```html
-<script defer src="https://umami-wildcard.vercel.app/script.js" 
-        data-website-id="f6206cf2-9f1e-4186-9525-2709b1f900e0"></script>
+<script
+  defer
+  src="https://your-umami-domain.com/script.js"
+  data-website-id="your-website-id"
+></script>
 ```
 
-**커스텀 도메인 사용 시:**
+**Example:**
 ```html
-<script defer src="https://yt2424.com/script.js" 
-        data-website-id="f6206cf2-9f1e-4186-9525-2709b1f900e0"></script>
+<!-- Place before </head> tag -->
+<script
+  defer
+  src="https://analytics.yourdomain.com/script.js"
+  data-website-id="f6206cf2-9f1e-4186-9525-2709b1f900e0"
+></script>
 ```
 
-> ⚠️ **중요**: Vercel 기본 도메인이 더 안정적입니다 (도메인 변경 영향 없음)
+### 2. Configure Website-Specific Allowed Domains
 
-### 2. 대시보드 접속
-- Vercel 도메인: `https://umami-wildcard.vercel.app`
-- 커스텀 도메인: `https://yt2424.com`
+#### Via Web UI (Recommended)
+1. Login to your Umami dashboard
+2. Go to **Settings** → **Websites**
+3. Select your website
+4. Click **Details** tab
+5. Find **"Allowed Domains"** field
+6. Enter domains (comma-separated):
+   ```
+   mail.my, shop.io, blog.com
+   ```
+7. Click **Save**
 
-### 3. 웹사이트 추가
-1. Settings → Websites → Add Website
-2. 도메인 입력 및 저장
-3. Website ID 복사
+**How it works:**
+- `mail.my` → Allows `mail.my`, `*.mail.my` (all subdomains)
+- `shop.io` → Allows `shop.io`, `*.shop.io`
+- Other domains → Blocked ❌
 
-## 🔍 디버깅
+#### Domain Examples
+```
+# Single domain with subdomains
+Allowed Domains: example.com
+✅ example.com
+✅ www.example.com
+✅ blog.example.com
+✅ shop.example.com
 
-### 1. 디버깅 모드 활성화
+# Multiple domains
+Allowed Domains: mail.my, shop.io, blog.com
+✅ mail.my, mail2.mail.my
+✅ shop.io, api.shop.io
+✅ blog.com, www.blog.com
+❌ hacker.com (blocked)
+```
+
+### 3. Copy Domain Names
+
+**In Referrers Table:**
+1. Go to **Visitor Flows** page
+2. Select **Domain** view
+3. Find domain name in the list
+4. Click **Copy icon** (📋) next to domain
+5. Domain copied to clipboard! 🎉
+
+---
+
+## 🚀 Deployment
+
+### Vercel (Recommended)
+
+1. **Push to GitHub**
 ```bash
-DEBUG_DOMAIN_CHECK=true
+git add .
+git commit -m "Initial commit"
+git push origin master
 ```
 
-### 2. 로그 확인 방법
+2. **Deploy to Vercel**
+- Go to [Vercel Dashboard](https://vercel.com)
+- Import your GitHub repository
+- Add environment variables:
+  ```
+  DATABASE_URL=postgresql://...
+  APP_SECRET=your-secret-key
+  ```
+- Deploy!
 
-#### Vercel Dashboard
-1. Functions 탭 → Logs
-2. `/api/send` 함수 선택
-3. 실시간 로그 확인
+3. **Vercel will automatically:**
+- Run `npx prisma generate`
+- Run `npm run build`
+- Deploy your application
 
-#### Vercel CLI
+### Other Platforms
+
+**Docker:**
 ```bash
-vercel logs --follow
+docker build -t umami-custom .
+docker run -p 3000:3000 -e DATABASE_URL=... umami-custom
 ```
 
-### 3. 주요 로그 메시지
+**Railway, Render, Fly.io:**
+- Similar to Vercel
+- Set environment variables
+- Deploy from GitHub
 
-**✅ 서브도메인 허용 성공:**
+---
+
+## 🔧 Configuration
+
+### Environment Variables
+
+#### Required
+| Variable | Description | Example |
+|----------|-------------|---------|
+| `DATABASE_URL` | PostgreSQL connection string | `postgresql://user:pass@host/db?sslmode=require` |
+| `APP_SECRET` | JWT secret key | Random 32+ character string |
+
+#### Optional
+| Variable | Description | Default |
+|----------|-------------|---------|
+| `ALLOWED_HOST_PATTERNS` | Global domain fallback | None (website-specific used first) |
+| `DEBUG_DOMAIN_CHECK` | Enable domain verification logs | `false` |
+| `STRICT_DOMAIN_CHECK` | Block requests without Origin/Referer | `false` |
+| `CLIENT_IP_HEADER` | IP header for Vercel/Cloudflare | `x-forwarded-for` |
+
+### Database Support
+- ✅ PostgreSQL (Neon, Supabase, Railway)
+- ✅ MySQL
+- ✅ SQLite (development only)
+
+---
+
+## 🔍 Features in Detail
+
+### Domain Verification Flow
+
 ```
-[isAllowedHost] Subdomain match found: {
-  hostname: 'mail2.mt82.my',
-  pattern: 'mt82.my',
-  subdomainCheck: '.mt82.my',
-  endsWith: true
-}
+1. Browser sends analytics request
+   ↓
+2. Server checks request headers (Origin/Referer)
+   ↓
+3. Lookup website by website-id
+   ↓
+4. Check website.allowedDomains
+   ↓ (if empty)
+5. Fallback to ALLOWED_HOST_PATTERNS
+   ↓
+6. Validate domain with wildcard support
+   ↓
+7. ✅ Allow or ❌ Block
 ```
 
-**✅ Direct 트래픽:**
+### Wildcard Matching Logic
+
+**Pattern:** `mail.my`
+```javascript
+// Exact match
+'mail.my' → ✅ Allowed
+
+// Subdomain match
+'www.mail.my' → ✅ Allowed (endsWith '.mail.my')
+'shop.mail.my' → ✅ Allowed
+'api.shop.mail.my' → ✅ Allowed
+
+// Not matched
+'notmail.my' → ❌ Blocked
+'mail.mysite.com' → ❌ Blocked
 ```
-[DEBUG] Direct traffic detected: {
-  targetHost: 'herahera.my',
-  targetPath: '/page',
-  referrerDomain: '(direct) → herahera.my/page'
-}
+
+---
+
+## 📝 Differences from Original Umami
+
+### ✅ Added Features
+1. **Website-specific domain allowlists** (DB field: `allowed_domains`)
+2. **Domain copy button** in Referrers table
+3. **Per-website verification** logic
+
+### 🔄 Modified Behavior
+1. **Domain verification**: Now checks website-specific list first, then global env var
+2. **API routes**: Updated to save/load `allowedDomains`
+3. **UI**: Added domain management in website settings
+
+### 🎯 Use Cases
+
+**Scenario 1: Multiple Projects**
+```
+Website A (E-commerce)
+  └─ Allowed: shop.my, checkout.my
+
+Website B (Blog)
+  └─ Allowed: blog.io, www.blog.io
+
+Website C (SaaS)
+  └─ Allowed: app.saas.com, api.saas.com
 ```
 
-**❌ 차단된 도메인:**
+**Scenario 2: Development Workflow**
 ```
-[verifyRequest] Referer allowed? false
-Request blocked: Referer hostname 'blocked.com' is not in allowed patterns
+Production Website
+  └─ Allowed: example.com
+
+Staging Website
+  └─ Allowed: staging.example.com, localhost
 ```
 
-### 4. 문제 해결
+---
 
-| 문제 | 해결 방법 |
-|------|----------|
-| 트래픽이 집계 안 됨 | 1. 환경변수 오타 확인<br>2. 재배포 완료 확인<br>3. Network 탭에서 `/api/send` 요청 확인 |
-| 서브도메인 차단됨 | 메인 도메인이 정확히 설정되었는지 확인 |
-| 로그가 안 보임 | `DEBUG_DOMAIN_CHECK=true` 설정 후 재배포 |
+## 🤝 Contributing
 
-## 💡 실제 사용 예시
+This is a customized fork of [Umami Analytics](https://github.com/umami-software/umami).
 
-### 현재 설정 (2024.01.03)
+### Development
 ```bash
-ALLOWED_HOST_PATTERNS=via119.love,hera119.com,mt82.my,herahera.my,commanapplexmdejw.help
+# Install dependencies
+npm install
+
+# Run dev server
+npm run dev
+
+# Run tests
+npm test
+
+# Build for production
+npm run build
 ```
 
-**결과:**
-- ✅ `via119.love` + 모든 서브도메인 허용
-- ✅ `hera119.com` + 모든 서브도메인 허용
-- ✅ `mt82.my` + `mail2.mt82.my` 등 서브도메인 허용
-- ✅ `herahera.my` + 모든 서브도메인 허용
-- ❌ 위 목록에 없는 도메인은 모두 차단
+---
 
-### Referrer 표시 예시
-```
-(direct) → herahera.my
-(direct) → mail2.mt82.my/login
-google.com → via119.love/product
-naver.com → hera119.com/blog
-```
+## 📄 License
 
-## 🔧 기술 스택
+MIT License - Based on [Umami Analytics](https://github.com/umami-software/umami)
 
-- **Framework**: Next.js 14.1.4 (App Router)
-- **Language**: TypeScript
-- **Database**: PostgreSQL + Prisma ORM
-- **Analytics**: Umami Core
-- **Deployment**: Vercel
-- **Styling**: Tailwind CSS
+---
 
-## 📝 변경 로그
+## 🔗 Links
 
-### v1.1.0 (2024.01.03)
-- ✅ ESLint 규칙 준수 (console.log 예외 처리)
-- ✅ 디버깅 로그 개선
-- ✅ 서브도메인 처리 로직 검증
-
-### v1.0.0 (2024.01.02)
-- ✅ 도메인 기반 접근 제어 구현
-- ✅ 서브도메인 자동 지원
-- ✅ Referrer 표시 개선 ("출처 → 목적지")
-- ✅ Direct 트래픽 명시적 표시
-- ✅ 상세 디버깅 로그 시스템
-
-## 📄 라이선스
-
-MIT License - [Umami Software Inc.](https://github.com/umami-software/umami)
-
-## 🤝 기여
-
-이 프로젝트는 [Umami Analytics](https://github.com/umami-software/umami)를 기반으로 개선되었습니다.
-
-### 기여 방법
-1. Fork the Project
-2. Create your Feature Branch (`git checkout -b feature/AmazingFeature`)
-3. Commit your Changes (`git commit -m 'Add some AmazingFeature'`)
-4. Push to the Branch (`git push origin feature/AmazingFeature`)
-5. Open a Pull Request
+- **Original Umami**: https://umami.is
+- **Documentation**: https://umami.is/docs
+- **GitHub**: https://github.com/DokGae/umami-custom
 
 ---
 
 <p align="center">
-  <strong>문의사항이 있으시면 Issue를 생성해주세요!</strong>
-  <br><br>
-  Made with ❤️ by DokGae
+  <strong>Built with ❤️ by DokGae</strong>
+  <br>
+  Enhanced version of Umami Analytics
 </p>
