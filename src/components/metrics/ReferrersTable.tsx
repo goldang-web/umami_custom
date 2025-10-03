@@ -28,6 +28,7 @@ export function ReferrersTable({
   const { formatMessage, labels } = useMessages();
   const { showToast } = useToasts();
   const [expandedDomains, setExpandedDomains] = useState<Set<string>>(new Set());
+  const [expandedDirectGroups, setExpandedDirectGroups] = useState<Set<string>>(new Set());
   const [internalView, setInternalView] = useState(defaultView);
 
   // view가 URL에 있으면 우선 사용, 없으면 defaultView 사용
@@ -77,12 +78,45 @@ export function ReferrersTable({
     const domainGroups: { [key: string]: { items: any[]; total: number; bounceRate: number } } = {};
 
     data.forEach(item => {
-      const { x: referrer, y: count, isDirect } = item;
+      const { x: referrer, y: count, isDirect, directHostGroups, hostRemainder } = item;
       const domain = isDirect ? DIRECT_KEY : extractDomain(referrer);
       const key = domain || DIRECT_KEY;
 
       if (!domainGroups[key]) {
         domainGroups[key] = { items: [], total: 0, bounceRate: 0 };
+      }
+
+      if (isDirect && Array.isArray(directHostGroups) && directHostGroups.length > 0) {
+        directHostGroups.forEach((group: { domain: string; visitors: number; hosts: any[] }) => {
+          if (!group.domain) {
+            return;
+          }
+
+          domainGroups[key].items.push({
+            ...item,
+            x: group.domain,
+            y: group.visitors,
+            isDirectGroup: true,
+            directGroupKey: `${DIRECT_KEY}:${group.domain}`,
+            filterId: 'host',
+            displayValue: group.domain,
+            childHosts: group.hosts,
+          });
+          domainGroups[key].total += group.visitors;
+        });
+
+        if (hostRemainder && hostRemainder > 0) {
+          domainGroups[key].items.push({
+            ...item,
+            x: DIRECT_KEY,
+            y: hostRemainder,
+            displayValue: formatMessage(labels.other),
+            isDirectResidual: true,
+          });
+          domainGroups[key].total += hostRemainder;
+        }
+
+        return;
       }
 
       domainGroups[key].items.push(item);
@@ -111,8 +145,23 @@ export function ReferrersTable({
       const newSet = new Set(prev);
       if (newSet.has(domain)) {
         newSet.delete(domain);
+        if (domain === DIRECT_KEY) {
+          setExpandedDirectGroups(new Set());
+        }
       } else {
         newSet.add(domain);
+      }
+      return newSet;
+    });
+  };
+
+  const toggleDirectGroup = (key: string) => {
+    setExpandedDirectGroups(prev => {
+      const newSet = new Set(prev);
+      if (newSet.has(key)) {
+        newSet.delete(key);
+      } else {
+        newSet.add(key);
       }
       return newSet;
     });
@@ -128,8 +177,10 @@ export function ReferrersTable({
   };
 
   const renderLink = data => {
-    const { x: referrer, isDirect } = data;
+    const { x: referrer, isDirect, isDirectHost, displayValue, filterId } = data;
     const isDirectReferrer = isDirect || referrer === DIRECT_KEY || !referrer;
+    const targetLabel = displayValue || referrer;
+    const linkFilterId = filterId || 'referrer';
 
     if (view === 'grouped') {
       if (referrer === DIRECT_KEY) {
@@ -159,7 +210,7 @@ export function ReferrersTable({
           <Flexbox alignItems="center" gap={10} justifyContent="space-between">
             <Flexbox alignItems="center" gap={10} style={{ flex: 1 }}>
               <FilterLink
-                id="referrer"
+                id={linkFilterId}
                 value={data.domain}
                 label={
                   <Flexbox alignItems="center" gap={10}>
@@ -229,12 +280,103 @@ export function ReferrersTable({
         );
       }
       // 하위 항목인 경우
-      else {
+      else if (data.isDirectGroup) {
+        const directKey = data.directGroupKey;
+        const isExpanded = expandedDirectGroups.has(directKey);
+        const canExpandGroup = Array.isArray(data.childHosts) && data.childHosts.length > 0;
+        const copyValue = data.displayValue || data.x;
+
         return (
           <div className={styles.subItem}>
-            <FilterLink id="referrer" value={referrer} label={referrer}>
-              <Favicon domain={extractDomain(referrer)} />
-            </FilterLink>
+            <Flexbox alignItems="center" gap={10} justifyContent="space-between">
+              <Flexbox alignItems="center" gap={10} style={{ flex: 1 }}>
+                <FilterLink
+                  id="host"
+                  value={referrer}
+                  label={
+                    <Flexbox alignItems="center" gap={10}>
+                      <Favicon domain={referrer} />
+                      <Text style={{ fontWeight: 'bold' }}>{copyValue}</Text>
+                    </Flexbox>
+                  }
+                />
+              </Flexbox>
+              <Flexbox alignItems="center" gap={6}>
+                <button
+                  onClick={e => {
+                    e.stopPropagation();
+                    copyToClipboard(copyValue);
+                  }}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    background: 'transparent',
+                    border: 'none',
+                    cursor: 'pointer',
+                    padding: '4px',
+                    color: 'inherit',
+                  }}
+                  title={`Copy ${copyValue}`}
+                >
+                  <Icon size="sm">
+                    <Icons.Copy />
+                  </Icon>
+                </button>
+                {canExpandGroup && (
+                  <Button
+                    variant="quiet"
+                    onClick={e => {
+                      e.stopPropagation();
+                      toggleDirectGroup(directKey);
+                    }}
+                  >
+                    <Icon size="sm" rotate={isExpanded ? 90 : 0}>
+                      <Icons.ArrowRight />
+                    </Icon>
+                  </Button>
+                )}
+              </Flexbox>
+            </Flexbox>
+          </div>
+        );
+      } else {
+        const copyValue =
+          data.isDirectResidual || !targetLabel || targetLabel === DIRECT_KEY ? '' : targetLabel;
+        const containerClass = data.isDirectHost ? styles.subSubItem : styles.subItem;
+
+        return (
+          <div className={containerClass}>
+            <Flexbox alignItems="center" gap={10} justifyContent="space-between">
+              <FilterLink
+                id={isDirectHost ? 'host' : linkFilterId}
+                value={referrer}
+                label={displayValue || referrer}
+              >
+                <Favicon domain={isDirectHost ? referrer : extractDomain(referrer)} />
+              </FilterLink>
+              {copyValue && (
+                <button
+                  onClick={e => {
+                    e.stopPropagation();
+                    copyToClipboard(copyValue);
+                  }}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    background: 'transparent',
+                    border: 'none',
+                    cursor: 'pointer',
+                    padding: '4px',
+                    color: 'inherit',
+                  }}
+                  title={`Copy ${copyValue}`}
+                >
+                  <Icon size="sm">
+                    <Icons.Copy />
+                  </Icon>
+                </button>
+              )}
+            </Flexbox>
           </div>
         );
       }
@@ -243,19 +385,21 @@ export function ReferrersTable({
     // 기본 뷰
     const domain = extractDomain(referrer);
     const displayLabel = isDirectReferrer
-      ? formatMessage(labels.direct)
+      ? isDirectHost && targetLabel
+        ? targetLabel
+        : formatMessage(labels.direct)
       : !referrer
       ? formatMessage(labels.none)
-      : referrer;
+      : targetLabel;
 
     return (
       <FilterLink
-        id="referrer"
+        id={linkFilterId}
         value={referrer}
         externalUrl={!isDirectReferrer && domain ? `https://${domain}` : undefined}
         label={displayLabel}
       >
-        <Favicon domain={isDirectReferrer ? null : domain} />
+        <Favicon domain={isDirectReferrer ? (isDirectHost ? referrer : null) : domain} />
       </FilterLink>
     );
   };
@@ -318,11 +462,43 @@ export function ReferrersTable({
         // 하위 항목들도 방문자 수로 정렬
         const sortedItems = group.items.sort((a, b) => b.y - a.y);
         sortedItems.forEach(item => {
-          result.push({
-            ...item,
-            isDomain: false,
-            parentDomain: domain,
-          });
+          if (item.isDirectGroup) {
+            const directKey = item.directGroupKey;
+            const canExpandGroup = Array.isArray(item.childHosts) && item.childHosts.length > 0;
+            const isExpanded = canExpandGroup && expandedDirectGroups.has(directKey);
+
+            result.push({
+              ...item,
+              isDomain: false,
+              parentDomain: domain,
+              canExpandGroup,
+              isExpandedGroup: isExpanded,
+            });
+
+            if (canExpandGroup && isExpanded) {
+              const sortedHosts = [...item.childHosts].sort((a, b) => b.visitors - a.visitors);
+              sortedHosts.forEach((host: { host: string; visitors: number }) => {
+                result.push({
+                  x: host.host,
+                  y: host.visitors,
+                  bounce_rate: item.bounce_rate,
+                  isDomain: false,
+                  isDirect: true,
+                  isDirectHost: true,
+                  filterId: 'host',
+                  displayValue: host.host,
+                  parentDomain: domain,
+                  directGroupKey: directKey,
+                });
+              });
+            }
+          } else {
+            result.push({
+              ...item,
+              isDomain: false,
+              parentDomain: domain,
+            });
+          }
         });
       }
     });

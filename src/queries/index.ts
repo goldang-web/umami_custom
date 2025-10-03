@@ -21,6 +21,7 @@ export * from '@/queries/sql/reports/getRetention';
 export * from '@/queries/sql/reports/getInsights';
 export * from '@/queries/sql/reports/getUTM';
 export * from '@/queries/sql/pageviews/getPageviewMetrics';
+export * from '@/queries/sql/pageviews/getDirectHostMetrics';
 export * from '@/queries/sql/pageviews/getPageviewStats';
 export * from '@/queries/sql/sessions/createSession';
 export * from '@/queries/sql/sessions/getWebsiteSession';

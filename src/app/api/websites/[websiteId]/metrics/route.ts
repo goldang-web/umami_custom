@@ -21,8 +21,54 @@ import {
   getEventMetrics,
   getChannelMetrics,
   getReferrerBounceRate,
+  getDirectHostMetrics,
 } from '@/queries';
 import { filterParams } from '@/lib/schema';
+
+const COMMON_SECOND_LEVEL_TLDS = new Set([
+  'co.uk',
+  'org.uk',
+  'ac.uk',
+  'gov.uk',
+  'co.kr',
+  'or.kr',
+  'go.kr',
+  'co.jp',
+  'or.jp',
+  'go.jp',
+  'com.au',
+  'com.br',
+  'com.cn',
+  'com.tw',
+  'com.hk',
+  'com.sg',
+]);
+
+function getRootDomain(hostname: string): string {
+  if (!hostname) {
+    return '';
+  }
+
+  const lowerHost = hostname.toLowerCase();
+
+  if (lowerHost === 'localhost' || /^(\d{1,3}\.){3}\d{1,3}$/.test(lowerHost)) {
+    return lowerHost;
+  }
+
+  const parts = lowerHost.split('.');
+
+  if (parts.length <= 2) {
+    return lowerHost;
+  }
+
+  const lastTwo = parts.slice(-2).join('.');
+
+  if (COMMON_SECOND_LEVEL_TLDS.has(lastTwo)) {
+    return parts.slice(-3).join('.');
+  }
+
+  return lastTwo;
+}
 
 export async function GET(
   request: Request,
@@ -92,24 +138,75 @@ export async function GET(
 
   // 레퍼럴 타입인 경우 이탈율 데이터도 함께 가져오기
   if (type === 'referrer') {
-    const data = await getPageviewMetrics(websiteId, type, filters, limit, offset);
-    const bounceData = await getReferrerBounceRate(websiteId, filters, limit, offset);
+    const [data, bounceData, directHostData] = await Promise.all([
+      getPageviewMetrics(websiteId, type, filters, limit, offset),
+      getReferrerBounceRate(websiteId, filters, limit, offset),
+      getDirectHostMetrics(websiteId, filters, limit ?? 500),
+    ]);
 
     // bounce_rate 데이터를 Map으로 변환 - referrer 문자열을 키로 사용
     const bounceMap = new Map(bounceData.map((item: any) => [item.x, item.bounce_rate]));
+
+    const hostEntries = directHostData
+      .filter((item: any) => item.x)
+      .map((item: any) => ({
+        host: String(item.x),
+        visitors: Number(item.y) || 0,
+      }));
+
+    const hostGroupsMap = new Map<
+      string,
+      { domain: string; visitors: number; hosts: { host: string; visitors: number }[] }
+    >();
+
+    hostEntries.forEach(entry => {
+      const root = getRootDomain(entry.host) || entry.host;
+
+      if (!hostGroupsMap.has(root)) {
+        hostGroupsMap.set(root, { domain: root, visitors: 0, hosts: [] });
+      }
+
+      const group = hostGroupsMap.get(root)!;
+      group.visitors += entry.visitors;
+      group.hosts.push({ host: entry.host, visitors: entry.visitors });
+    });
+
+    const directHostGroups = Array.from(hostGroupsMap.values()).map(group => ({
+      domain: group.domain,
+      visitors: group.visitors,
+      hosts: group.hosts.sort((a, b) => b.visitors - a.visitors),
+    }));
 
     // 원본 데이터에 bounce_rate와 direct 플래그 추가
     const dataWithBounce = data.map((item: any) => {
       const referrerKey = item.x || 'direct';
       const bounceRate = bounceMap.has(referrerKey) ? Number(bounceMap.get(referrerKey)) : null;
+      const visitors = Number(item.y) || 0;
 
       return {
         ...item,
         x: referrerKey,
         bounce_rate: bounceRate,
+        y: visitors,
         isDirect: referrerKey === 'direct',
       };
     });
+
+    if (directHostGroups.length > 0) {
+      const directIndex = dataWithBounce.findIndex(item => item.isDirect);
+
+      if (directIndex !== -1) {
+        const directItem = dataWithBounce[directIndex];
+        const totalHostVisitors = directHostGroups.reduce((sum, item) => sum + item.visitors, 0);
+        const remainder = directItem.y - totalHostVisitors;
+
+        dataWithBounce[directIndex] = {
+          ...directItem,
+          directHostGroups,
+          hostRemainder: remainder > 0 ? remainder : 0,
+        };
+      }
+    }
 
     return json(dataWithBounce);
   }

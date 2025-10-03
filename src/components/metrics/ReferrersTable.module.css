@@ -10,9 +10,25 @@
   color: var(--base400);
 }
 
+.subSubItem {
+  padding-left: 48px;
+  position: relative;
+}
+
+.subSubItem::before {
+  content: '└';
+  position: absolute;
+  left: 32px;
+  color: var(--base400);
+}
+
 /* 다크 모드 지원 */
 @media (prefers-color-scheme: dark) {
   .subItem::before {
+    color: var(--base600);
+  }
+
+  .subSubItem::before {
     color: var(--base600);
   }
 }
