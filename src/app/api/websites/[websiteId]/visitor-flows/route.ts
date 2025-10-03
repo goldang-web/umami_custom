@@ -2,7 +2,8 @@ import { NextResponse } from 'next/server';
 import { canViewWebsite } from '@/lib/auth';
 import prisma from '@/lib/prisma';
 import { unauthorized, badRequest } from '@/lib/response';
-import { startOfDay, endOfDay, subDays } from 'date-fns';
+import { endOfDay, startOfDay, subDays } from 'date-fns';
+import { parseISO } from 'date-fns';
 import { parseRequest } from '@/lib/request';
 
 // Prisma client 직접 가져오기
@@ -42,11 +43,13 @@ export async function GET(
     let startDate: Date;
     let endDate: Date;
 
-    if (searchParams.get('startDate') && searchParams.get('endDate')) {
-      // 클라이언트에서 보낸 날짜를 그대로 사용 (클라이언트의 로컬 시간)
-      // startOfDay와 endOfDay를 사용하여 하루의 시작과 끝 설정
-      startDate = startOfDay(new Date(searchParams.get('startDate')!));
-      endDate = endOfDay(new Date(searchParams.get('endDate')!));
+    const startParam = searchParams.get('startDate');
+    const endParam = searchParams.get('endDate');
+
+    if (startParam && endParam) {
+      // ISO 문자열에 포함된 타임존을 그대로 반영
+      startDate = parseISO(startParam);
+      endDate = parseISO(endParam);
     } else {
       // 기본값: 최근 7일
       const now = new Date();

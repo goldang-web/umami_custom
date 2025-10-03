@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { format, startOfDay, endOfDay } from 'date-fns';
+import { endOfDay, format, startOfDay } from 'date-fns';
 import { LoadingButton, TextField } from 'react-basics';
 import useApi from '@/components/hooks/useApi';
 import { useLocale, useCountryNames, useMessages } from '@/components/hooks';
@@ -53,8 +53,8 @@ export default function VisitorFlowsTable({ websiteId }: { websiteId: string }) 
       // 한국 시간을 yyyy-MM-dd 형식으로 전송
       const params = new URLSearchParams({
         getCountries: 'true',
-        startDate: format(startDate, 'yyyy-MM-dd'),
-        endDate: format(endDate, 'yyyy-MM-dd'),
+        startDate: startDate.toISOString(),
+        endDate: endDate.toISOString(),
       });
       const result = await get(`/websites/${websiteId}/visitor-flows?${params.toString()}`);
       if (result?.countries) {
@@ -80,8 +80,8 @@ export default function VisitorFlowsTable({ websiteId }: { websiteId: string }) 
         const params = new URLSearchParams({
           page: pageNum.toString(),
           limit: '50',
-          startDate: format(startDate, 'yyyy-MM-dd'),
-          endDate: format(endDate, 'yyyy-MM-dd'),
+          startDate: startDate.toISOString(),
+          endDate: endDate.toISOString(),
         });
 
         if (searchTerm) {
