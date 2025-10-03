@@ -9,6 +9,14 @@ import { Flexbox, Icon, Text, Button, Icons, useToasts } from 'react-basics';
 import { useState, useEffect } from 'react';
 import styles from './ReferrersTable.module.css';
 
+const DIRECT_KEY = 'direct';
+const VALID_VIEWS = ['referrer', 'domain-grouped', 'domain-summary'] as const;
+type ViewKey = (typeof VALID_VIEWS)[number];
+
+const isValidView = (value: unknown): value is ViewKey => {
+  return VALID_VIEWS.includes(value as ViewKey);
+};
+
 export interface ReferrersTableProps extends MetricsTableProps {
   allowFilter?: boolean;
   defaultView?: string;
@@ -19,7 +27,6 @@ export function ReferrersTable({
   defaultView = 'referrer',
   ...props
 }: ReferrersTableProps) {
-  const DIRECT_KEY = 'direct';
   const {
     router,
     renderUrl,
@@ -29,15 +36,17 @@ export function ReferrersTable({
   const { showToast } = useToasts();
   const [expandedDomains, setExpandedDomains] = useState<Set<string>>(new Set());
   const [expandedDirectGroups, setExpandedDirectGroups] = useState<Set<string>>(new Set());
-  const [internalView, setInternalView] = useState(defaultView);
+  const [internalView, setInternalView] = useState<ViewKey>(
+    isValidView(defaultView) ? (defaultView as ViewKey) : 'referrer',
+  );
 
   // view가 URL에 있으면 우선 사용, 없으면 defaultView 사용
-  const currentView = view === 'referrer' || view === 'domain-grouped' ? view : internalView;
+  const currentView: ViewKey = isValidView(view) ? (view as ViewKey) : internalView;
 
   // defaultView가 변경되면 내부 상태도 업데이트
   useEffect(() => {
-    if (!view || (view !== 'referrer' && view !== 'domain-grouped')) {
-      setInternalView(defaultView);
+    if (!isValidView(view)) {
+      setInternalView(isValidView(defaultView) ? (defaultView as ViewKey) : 'referrer');
     }
   }, [view, defaultView]);
 
@@ -52,8 +61,12 @@ export function ReferrersTable({
       key: 'referrer',
     },
     {
-      label: formatMessage(labels.domain),
+      label: 'Reffer',
       key: 'domain-grouped',
+    },
+    {
+      label: formatMessage(labels.domain),
+      key: 'domain-summary',
     },
   ];
 
@@ -199,6 +212,72 @@ export function ReferrersTable({
       }
     }
 
+    if (currentView === 'domain-summary') {
+      const domain = data.domain || data.x;
+      const isDirectDomain = domain === DIRECT_KEY || !domain;
+      const filterKey = data.filterId || 'referrer';
+      const filterValue = data.filterValue || domain || DIRECT_KEY;
+      const displayText = isDirectDomain ? formatMessage(labels.direct) : domain;
+
+      return (
+        <Flexbox alignItems="center" gap={10} justifyContent="space-between">
+          <Flexbox alignItems="center" gap={10} style={{ flex: 1 }}>
+            <FilterLink
+              id={filterKey}
+              value={filterValue}
+              label={
+                <Flexbox alignItems="center" gap={10}>
+                  <Favicon domain={isDirectDomain ? null : domain} />
+                  <Text style={{ fontWeight: 'bold' }}>{displayText}</Text>
+                </Flexbox>
+              }
+            />
+            {!isDirectDomain && domain && (
+              <>
+                <a
+                  href={`https://${domain}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    color: 'inherit',
+                    textDecoration: 'none',
+                    cursor: 'pointer',
+                  }}
+                  onClick={e => e.stopPropagation()}
+                >
+                  <Icon size="sm">
+                    <Icons.External />
+                  </Icon>
+                </a>
+                <button
+                  onClick={e => {
+                    e.stopPropagation();
+                    copyToClipboard(domain);
+                  }}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    background: 'transparent',
+                    border: 'none',
+                    cursor: 'pointer',
+                    padding: '4px',
+                    color: 'inherit',
+                  }}
+                  title={`Copy ${domain}`}
+                >
+                  <Icon size="sm">
+                    <Icons.Copy />
+                  </Icon>
+                </button>
+              </>
+            )}
+          </Flexbox>
+        </Flexbox>
+      );
+    }
+
     // 도메인 그룹화 뷰일 때
     if (currentView === 'domain-grouped') {
       // 도메인 행인 경우
@@ -300,42 +379,42 @@ export function ReferrersTable({
                     </Flexbox>
                   }
                 />
-              </Flexbox>
-              <Flexbox alignItems="center" gap={6}>
-                <button
-                  onClick={e => {
-                    e.stopPropagation();
-                    copyToClipboard(copyValue);
-                  }}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    background: 'transparent',
-                    border: 'none',
-                    cursor: 'pointer',
-                    padding: '4px',
-                    color: 'inherit',
-                  }}
-                  title={`Copy ${copyValue}`}
-                >
-                  <Icon size="sm">
-                    <Icons.Copy />
-                  </Icon>
-                </button>
-                {canExpandGroup && (
-                  <Button
-                    variant="quiet"
+                {copyValue && (
+                  <button
                     onClick={e => {
                       e.stopPropagation();
-                      toggleDirectGroup(directKey);
+                      copyToClipboard(copyValue);
                     }}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      background: 'transparent',
+                      border: 'none',
+                      cursor: 'pointer',
+                      padding: '4px',
+                      color: 'inherit',
+                    }}
+                    title={`Copy ${copyValue}`}
                   >
-                    <Icon size="sm" rotate={isExpanded ? 90 : 0}>
-                      <Icons.ArrowRight />
+                    <Icon size="sm">
+                      <Icons.Copy />
                     </Icon>
-                  </Button>
+                  </button>
                 )}
               </Flexbox>
+              {canExpandGroup && (
+                <Button
+                  variant="quiet"
+                  onClick={e => {
+                    e.stopPropagation();
+                    toggleDirectGroup(directKey);
+                  }}
+                >
+                  <Icon size="sm" rotate={isExpanded ? 90 : 0}>
+                    <Icons.ArrowRight />
+                  </Icon>
+                </Button>
+              )}
             </Flexbox>
           </div>
         );
@@ -506,6 +585,123 @@ export function ReferrersTable({
     return result;
   };
 
+  const domainSummaryFilter = (data: any[]) => {
+    type SummaryEntry = {
+      domain: string;
+      visitors: number;
+      bounceSum: number;
+      bounceWeight: number;
+      filterId: string;
+      filterValue: string;
+      isDirect: boolean;
+    };
+
+    const summaryMap = new Map<string, SummaryEntry>();
+
+    const addEntry = (
+      domain: string | null | undefined,
+      visitors: number,
+      bounceRate: number | null | undefined,
+      options: { filterId?: string; filterValue?: string; isDirect?: boolean } = {},
+    ) => {
+      if (!domain) {
+        return;
+      }
+
+      const key = domain;
+      if (!summaryMap.has(key)) {
+        summaryMap.set(key, {
+          domain: key,
+          visitors: 0,
+          bounceSum: 0,
+          bounceWeight: 0,
+          filterId: options.filterId || 'referrer',
+          filterValue: options.filterValue || key,
+          isDirect: options.isDirect ?? false,
+        });
+      }
+
+      const entry = summaryMap.get(key)!;
+      entry.visitors += visitors;
+
+      if (typeof bounceRate === 'number' && !Number.isNaN(bounceRate)) {
+        entry.bounceSum += bounceRate * visitors;
+        entry.bounceWeight += visitors;
+      }
+
+      if (options.filterId) {
+        entry.filterId = options.filterId;
+      }
+
+      if (options.filterValue) {
+        entry.filterValue = options.filterValue;
+      }
+
+      if (typeof options.isDirect === 'boolean' && options.isDirect) {
+        entry.isDirect = true;
+      }
+    };
+
+    data.forEach((item: any) => {
+      const visitors = Number(item?.y) || 0;
+      const bounceRate = item?.bounce_rate;
+
+      if (
+        item?.isDirect &&
+        Array.isArray(item.directHostGroups) &&
+        item.directHostGroups.length > 0
+      ) {
+        item.directHostGroups.forEach((group: { domain: string; visitors: number }) => {
+          if (!group?.domain) {
+            return;
+          }
+          addEntry(group.domain, Number(group.visitors) || 0, bounceRate, {
+            filterId: 'host',
+            filterValue: group.domain,
+            isDirect: true,
+          });
+        });
+
+        if (item.hostRemainder && item.hostRemainder > 0) {
+          addEntry(DIRECT_KEY, Number(item.hostRemainder) || 0, bounceRate, {
+            filterId: 'referrer',
+            filterValue: DIRECT_KEY,
+            isDirect: true,
+          });
+        }
+
+        return;
+      }
+
+      const domain = extractDomain(item?.x);
+
+      if (domain) {
+        addEntry(domain, visitors, bounceRate, {
+          filterId: 'referrer',
+          filterValue: domain,
+        });
+      } else if (item?.isDirect) {
+        addEntry(DIRECT_KEY, visitors, bounceRate, {
+          filterId: 'referrer',
+          filterValue: DIRECT_KEY,
+          isDirect: true,
+        });
+      }
+    });
+
+    return Array.from(summaryMap.values())
+      .map(entry => ({
+        x: entry.domain,
+        y: entry.visitors,
+        bounce_rate: entry.bounceWeight > 0 ? entry.bounceSum / entry.bounceWeight : null,
+        domain: entry.domain,
+        filterId: entry.filterId,
+        filterValue: entry.filterValue,
+        isDirect: entry.isDirect,
+      }))
+      .sort((a, b) => b.y - a.y);
+  };
+
   return (
     <>
       <MetricsTable
@@ -518,6 +714,8 @@ export function ReferrersTable({
             ? groupedFilter
             : currentView === 'domain-grouped'
             ? domainGroupedFilter
+            : currentView === 'domain-summary'
+            ? domainSummaryFilter
             : undefined
         }
         renderLabel={renderLink}

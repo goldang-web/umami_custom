@@ -105,6 +105,7 @@ export async function GET(
             pv.session_id,
             pv.created_at,
             pv.url_path,
+            pv.hostname,
             pv.referrer_domain,
             pv.page_title
           FROM website_event pv
@@ -222,6 +223,7 @@ export async function GET(
             pv.session_id,
             pv.created_at,
             pv.url_path,
+            pv.hostname,
             pv.referrer_domain,
             pv.page_title
           FROM website_event pv
@@ -331,6 +333,7 @@ export async function GET(
           pv.session_id,
           pv.created_at,
           pv.url_path,
+          pv.hostname,
           pv.referrer_domain,
           pv.page_title
         FROM website_event pv
