@@ -24,6 +24,7 @@ export function NavBar() {
     { label: formatMessage(labels.dashboard), url: renderTeamUrl('/dashboard') },
     { label: formatMessage(labels.websites), url: renderTeamUrl('/websites') },
     { label: formatMessage(labels.reports), url: renderTeamUrl('/reports') },
+    { label: formatMessage(labels.pageAccessLogs), url: '/page-access' },
     { label: formatMessage(labels.settings), url: renderTeamUrl('/settings') },
   ].filter(n => n);
 
@@ -31,6 +32,10 @@ export function NavBar() {
     {
       label: formatMessage(labels.dashboard),
       url: renderTeamUrl('/dashboard'),
+    },
+    {
+      label: formatMessage(labels.pageAccessLogs),
+      url: '/page-access',
     },
     !cloudMode && {
       label: formatMessage(labels.settings),
