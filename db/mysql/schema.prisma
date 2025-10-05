@@ -23,6 +23,7 @@ model User {
   websiteCreateUser Website[]  @relation("createUser")
   teamUser          TeamUser[]
   report            Report[]
+  pageAccessEndpoints PageAccessEndpoint[]
 
   @@map("user")
 }
@@ -268,4 +269,39 @@ model Revenue {
   @@index([websiteId, createdAt])
   @@index([websiteId, sessionId, createdAt])
   @@map("revenue")
+}
+
+model PageAccessEndpoint {
+  id          String    @id @default(uuid()) @map("page_access_endpoint_id") @db.VarChar(36)
+  slug        String    @unique @db.VarChar(255)
+  title       String    @db.VarChar(255)
+  description String?   @db.VarChar(1000)
+  createdBy   String?   @map("created_by") @db.VarChar(36)
+  createdAt   DateTime? @default(now()) @map("created_at") @db.Timestamp(0)
+  updatedAt   DateTime? @default(now()) @updatedAt @map("updated_at") @db.Timestamp(0)
+  deletedAt   DateTime? @map("deleted_at") @db.Timestamp(0)
+
+  user User? @relation(fields: [createdBy], references: [id])
+  logs PageAccessLog[]
+
+  @@index([createdBy])
+  @@map("page_access_endpoint")
+}
+
+model PageAccessLog {
+  id         String    @id @default(uuid()) @map("page_access_log_id") @db.VarChar(36)
+  endpointId String    @map("page_access_endpoint_id") @db.VarChar(36)
+  ip         String?   @db.VarChar(45)
+  country    String?   @db.Char(2)
+  region     String?   @db.VarChar(20)
+  city       String?   @db.VarChar(50)
+  referer    String?   @db.VarChar(1000)
+  userAgent  String?   @map("user_agent") @db.VarChar(500)
+  createdAt  DateTime? @default(now()) @map("created_at") @db.Timestamp(0)
+
+  endpoint PageAccessEndpoint @relation(fields: [endpointId], references: [id], onDelete: Cascade)
+
+  @@index([endpointId], map: "page_access_log_endpoint_id_idx")
+  @@index([endpointId, createdAt], map: "page_access_log_endpoint_id_created_at_idx")
+  @@map("page_access_log")
 }
