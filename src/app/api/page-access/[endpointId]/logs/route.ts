@@ -6,10 +6,16 @@ import { getPageAccessEndpoint, getPageAccessLogs, resetPageAccessLogs } from '@
 
 const dateParam = z.coerce.date({ invalid_type_error: 'Invalid date' });
 
+const booleanString = z
+  .union([z.literal('true'), z.literal('false'), z.literal('1'), z.literal('0')])
+  .optional();
+
 const querySchema = z.object({
   ...pagingParams,
   startAt: dateParam.optional(),
   endAt: dateParam.optional(),
+  country: z.string().trim().min(2).max(2).optional(),
+  all: booleanString,
 });
 
 export async function GET(
@@ -33,12 +39,15 @@ export async function GET(
     return notFound();
   }
 
-  const { startAt, endAt, ...pageParams } = query;
+  const { startAt, endAt, country, all: allParam, ...pageParams } = query;
+  const all = allParam === 'true' || allParam === '1';
 
   const data = await getPageAccessLogs(endpointId, {
     ...pageParams,
     startDate: startAt,
     endDate: endAt,
+    country,
+    all,
   });
 
   return json(data);

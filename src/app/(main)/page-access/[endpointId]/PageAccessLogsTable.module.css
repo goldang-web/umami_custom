@@ -3,13 +3,21 @@
   word-break: break-all;
 }
 
-.userAgent {
+.userAgentCell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
   max-width: 420px;
+}
+
+.userAgent {
   word-break: break-all;
 }
 
-.badge {
+.deviceTag {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  font-size: 12px;
+  color: var(--base600);
 }

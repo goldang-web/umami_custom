@@ -129,9 +129,9 @@ export async function createPageAccessLog(data: Prisma.PageAccessLogUncheckedCre
 
 export async function getPageAccessLogs(
   endpointId: string,
-  filters: PageParams & { startDate?: Date; endDate?: Date } = {},
+  filters: PageParams & { startDate?: Date; endDate?: Date; country?: string; all?: boolean } = {},
 ): Promise<PageResult<PageAccessLog[]>> {
-  const { startDate, endDate, search, ...pageParams } = filters;
+  const { startDate, endDate, search, country, all, ...pageParams } = filters;
 
   const where: Prisma.PageAccessLogWhereInput = {
     endpointId,
@@ -143,6 +143,14 @@ export async function getPageAccessLogs(
       { referer: 'contains' },
       { userAgent: 'contains' },
     ]),
+    ...(country
+      ? {
+          country: {
+            equals: country,
+            mode: 'insensitive',
+          },
+        }
+      : {}),
     ...(startDate || endDate
       ? {
           createdAt: {
@@ -152,6 +160,26 @@ export async function getPageAccessLogs(
         }
       : {}),
   };
+
+  if (all) {
+    const data = await prisma.client.pageAccessLog.findMany({
+      where,
+      orderBy: [
+        {
+          createdAt: 'desc',
+        },
+      ],
+    });
+
+    return {
+      data,
+      count: data.length,
+      page: 1,
+      pageSize: data.length || 0,
+      orderBy: 'createdAt',
+      sortDescending: true,
+    };
+  }
 
   return prisma.pagedQuery(
     'pageAccessLog',

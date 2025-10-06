@@ -1,11 +1,12 @@
 'use client';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Button, Loading, Text } from 'react-basics';
 import PageHeader from '@/components/layout/PageHeader';
 import Breadcrumb from '@/components/common/Breadcrumb';
 import Empty from '@/components/common/Empty';
 import DataTable from '@/components/common/DataTable';
 import {
+  useFormat,
   useLogin,
   useMessages,
   usePageAccessEndpoint,
@@ -38,38 +39,112 @@ interface PageAccessDetailsPageProps {
 
 export default function PageAccessDetailsPage({ endpointId }: PageAccessDetailsPageProps) {
   const { formatMessage, labels, messages } = useMessages();
+  const { formatCountry } = useFormat();
   const { user, isLoading: loginLoading } = useLogin();
   const canManage = Boolean(user?.isAdmin);
   const endpointQuery = usePageAccessEndpoint(endpointId, { enabled: canManage });
   const { data: endpoint, isLoading, error, refetch: refetchEndpoint } = endpointQuery;
   const [startInput, setStartInput] = useState('');
   const [endInput, setEndInput] = useState('');
-  const [appliedRange, setAppliedRange] = useState<{ start?: string; end?: string }>({});
+  const [countryInput, setCountryInput] = useState('');
+  const [appliedFilters, setAppliedFilters] = useState<{
+    start?: string;
+    end?: string;
+    country?: string;
+  }>({});
 
   const logFilters = useMemo(
     () => ({
-      startAt: toStartIso(appliedRange.start),
-      endAt: toEndIso(appliedRange.end),
+      startAt: toStartIso(appliedFilters.start),
+      endAt: toEndIso(appliedFilters.end),
+      country: appliedFilters.country,
+      all: 'true',
     }),
-    [appliedRange],
+    [appliedFilters],
   );
 
   const logsQuery = usePageAccessLogs(endpointId, logFilters, { enabled: canManage });
-  const { setParams: setLogParams, query: logsQueryState } = logsQuery;
+  const { setParams: setLogParams, query: logsQueryState, result: logsResult } = logsQuery;
+
+  const countryOptions = useMemo(() => {
+    const options = new Set<string>();
+    const rows = (logsResult?.data as Array<{ country?: string }> | undefined) ?? [];
+
+    rows.forEach(row => {
+      if (row?.country) {
+        options.add(row.country.toUpperCase());
+      }
+    });
+
+    if (appliedFilters.country) {
+      options.add(appliedFilters.country.toUpperCase());
+    }
+
+    if (countryInput) {
+      options.add(countryInput.toUpperCase());
+    }
+
+    const sorted = Array.from(options)
+      .filter(Boolean)
+      .sort((a, b) => formatCountry(a).localeCompare(formatCountry(b)));
+
+    const index = sorted.findIndex(value => value.toUpperCase() === 'KR');
+
+    if (index > 0) {
+      const [korea] = sorted.splice(index, 1);
+      sorted.unshift(korea);
+    }
+
+    return sorted;
+  }, [logsResult?.data, appliedFilters.country, countryInput, formatCountry]);
+
+  const countryStorageKey = `page-access-country:${endpointId}`;
+
+  useEffect(() => {
+    if (typeof window === 'undefined') {
+      return;
+    }
+
+    const savedCountry = window.localStorage.getItem(countryStorageKey);
+
+    if (savedCountry && savedCountry !== 'undefined') {
+      const normalized = savedCountry.toUpperCase();
+      setCountryInput(normalized);
+      setAppliedFilters(prev => ({ ...prev, country: normalized }));
+      setLogParams(prev => ({ ...prev, page: 1 }));
+    }
+  }, [countryStorageKey, setLogParams]);
 
   const handleApplyRange = () => {
-    setAppliedRange({
+    const normalizedCountry = countryInput ? countryInput.toUpperCase() : undefined;
+    const nextFilters = {
       start: startInput || undefined,
       end: endInput || undefined,
-    });
+      country: normalizedCountry,
+    };
+
+    setAppliedFilters(nextFilters);
     setLogParams(prev => ({ ...prev, page: 1 }));
+
+    if (typeof window !== 'undefined') {
+      if (nextFilters.country) {
+        window.localStorage.setItem(countryStorageKey, nextFilters.country);
+      } else {
+        window.localStorage.removeItem(countryStorageKey);
+      }
+    }
   };
 
   const handleClearRange = () => {
     setStartInput('');
     setEndInput('');
-    setAppliedRange({});
+    setCountryInput('');
+    setAppliedFilters({});
     setLogParams(prev => ({ ...prev, page: 1 }));
+
+    if (typeof window !== 'undefined') {
+      window.localStorage.removeItem(countryStorageKey);
+    }
   };
 
   const handleLogsReset = async () => {
@@ -138,7 +213,7 @@ export default function PageAccessDetailsPage({ endpointId }: PageAccessDetailsP
           <Text style={{ fontWeight: 600 }}>{formatMessage(labels.logs)}</Text>
           <div className={styles.dateFilter}>
             <div className={styles.dateInputs}>
-              <label>
+              <label className={styles.fieldGroup}>
                 <Text>{formatMessage(labels.startDate)}</Text>
                 <input
                   type="date"
@@ -146,7 +221,7 @@ export default function PageAccessDetailsPage({ endpointId }: PageAccessDetailsP
                   onChange={event => setStartInput(event.target.value)}
                 />
               </label>
-              <label>
+              <label className={styles.fieldGroup}>
                 <Text>{formatMessage(labels.endDate)}</Text>
                 <input
                   type="date"
@@ -155,6 +230,22 @@ export default function PageAccessDetailsPage({ endpointId }: PageAccessDetailsP
                 />
               </label>
             </div>
+            <label className={styles.fieldGroup}>
+              <Text>{formatMessage(labels.country)}</Text>
+              <select
+                value={countryInput}
+                onChange={event =>
+                  setCountryInput(event.target.value ? event.target.value.toUpperCase() : '')
+                }
+              >
+                <option value="">{formatMessage(labels.all)}</option>
+                {countryOptions.map(option => (
+                  <option key={option} value={option}>
+                    {formatCountry(option)}
+                  </option>
+                ))}
+              </select>
+            </label>
             <div className={styles.actions}>
               <Button variant="primary" onClick={handleApplyRange}>
                 {formatMessage(labels.update)}
@@ -167,6 +258,7 @@ export default function PageAccessDetailsPage({ endpointId }: PageAccessDetailsP
         </div>
         <DataTable
           queryResult={logsQuery}
+          allowPaging={false}
           renderEmpty={() => <Empty message={formatMessage(messages.noPageAccessLogs)} />}
         >
           {({ data }) => <PageAccessLogsTable data={data} />}
