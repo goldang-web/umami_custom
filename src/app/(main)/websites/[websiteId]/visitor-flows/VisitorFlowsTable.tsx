@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { endOfDay, format, startOfDay } from 'date-fns';
 import { LoadingButton, TextField } from 'react-basics';
 import useApi from '@/components/hooks/useApi';
@@ -12,6 +12,9 @@ import ActiveUsers from '@/components/metrics/ActiveUsers';
 import DateFilter from '@/components/input/DateFilter';
 import { parseDateRange } from '@/lib/date';
 import styles from './VisitorFlowsTable.module.css';
+
+const FILTER_STORAGE_KEY = 'visitorFlowsFilters';
+const FILTER_STORAGE_VERSION = 1;
 
 export default function VisitorFlowsTable({ websiteId }: { websiteId: string }) {
   const { get } = useApi();
@@ -29,6 +32,8 @@ export default function VisitorFlowsTable({ websiteId }: { websiteId: string }) 
   const [countries, setCountries] = useState<any[]>([]);
   const [selectedCountry, setSelectedCountry] = useState<string>('');
   const [currentTime, setCurrentTime] = useState(new Date());
+  const [isInitialized, setIsInitialized] = useState(false);
+  const [excludeShortVisits, setExcludeShortVisits] = useState(false);
 
   // 정렬 상태 추가
   const [sortField, setSortField] = useState<string>('');
@@ -128,19 +133,94 @@ export default function VisitorFlowsTable({ websiteId }: { websiteId: string }) 
     [get, websiteId, hasMore, initialLoading, searchTerm, startDate, endDate, selectedCountry],
   );
 
+  // 로컬스토리지에서 필터 복원
+  useEffect(() => {
+    if (isInitialized) {
+      return;
+    }
+
+    if (typeof window === 'undefined') {
+      setIsInitialized(true);
+      return;
+    }
+
+    try {
+      const storedValue = window.localStorage.getItem(FILTER_STORAGE_KEY);
+
+      if (!storedValue) {
+        setIsInitialized(true);
+        return;
+      }
+
+      const stored = JSON.parse(storedValue);
+
+      if (stored.version !== FILTER_STORAGE_VERSION) {
+        window.localStorage.removeItem(FILTER_STORAGE_KEY);
+        setIsInitialized(true);
+        return;
+      }
+
+      if (typeof stored.searchTerm === 'string') {
+        setSearchTerm(stored.searchTerm);
+        setSearchInput(stored.searchInput ?? stored.searchTerm);
+      }
+
+      if (typeof stored.selectedCountry === 'string') {
+        setSelectedCountry(stored.selectedCountry);
+      }
+
+      if (typeof stored.excludeShortVisits === 'boolean') {
+        setExcludeShortVisits(stored.excludeShortVisits);
+      }
+
+      if (stored.dateRange || stored.startDate || stored.endDate) {
+        window.localStorage.removeItem(FILTER_STORAGE_KEY);
+      }
+    } catch (error) {
+      window.localStorage.removeItem(FILTER_STORAGE_KEY);
+    } finally {
+      setIsInitialized(true);
+    }
+  }, [isInitialized, locale]);
+
+  // 필터 상태 로컬스토리지 저장
+  useEffect(() => {
+    if (!isInitialized || typeof window === 'undefined') {
+      return;
+    }
+
+    const payload: Record<string, any> = {
+      version: FILTER_STORAGE_VERSION,
+      searchTerm,
+      searchInput,
+      selectedCountry,
+      excludeShortVisits,
+    };
+
+    window.localStorage.setItem(FILTER_STORAGE_KEY, JSON.stringify(payload));
+  }, [searchTerm, searchInput, selectedCountry, excludeShortVisits, isInitialized]);
+
   // 초기 로드 및 검색/필터 변경 시
   useEffect(() => {
+    if (!isInitialized) {
+      return;
+    }
+
     setPage(1);
     setData([]);
     setHasMore(true);
     fetchVisitorFlows(1, false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [startDate, endDate, searchTerm, selectedCountry]);
+  }, [startDate, endDate, searchTerm, selectedCountry, isInitialized]);
 
   // 국가 목록 로드
   useEffect(() => {
+    if (!isInitialized) {
+      return;
+    }
+
     fetchCountries();
-  }, [fetchCountries]);
+  }, [fetchCountries, isInitialized]);
 
   // Intersection Observer 설정
   useEffect(() => {
@@ -227,6 +307,91 @@ export default function VisitorFlowsTable({ websiteId }: { websiteId: string }) 
     return `${hours}시간 ${mins}분`;
   };
 
+  const filteredData = useMemo(() => {
+    if (!excludeShortVisits) {
+      return data;
+    }
+
+    return data.filter(flow => {
+      const durationValue = Number(flow?.duration);
+      if (Number.isNaN(durationValue)) {
+        return true;
+      }
+      return durationValue >= 1;
+    });
+  }, [data, excludeShortVisits]);
+
+  const isFilteredResultEmpty = excludeShortVisits && filteredData.length === 0 && data.length > 0;
+
+  const formatRelativeTimeLabel = useCallback(
+    (value?: string | Date | null) => {
+      if (!value) {
+        return '';
+      }
+
+      const target = new Date(value);
+
+      if (Number.isNaN(target.getTime())) {
+        return '';
+      }
+
+      const diffMs = currentTime.getTime() - target.getTime();
+
+      if (diffMs <= 0) {
+        return '방금 전';
+      }
+
+      const totalMinutes = Math.floor(diffMs / 60000);
+
+      if (totalMinutes < 1) {
+        return '방금 전';
+      }
+
+      if (totalMinutes < 60) {
+        return `${totalMinutes}분 전`;
+      }
+
+      const totalHours = Math.floor(totalMinutes / 60);
+      const minutes = totalMinutes % 60;
+
+      if (totalHours < 24) {
+        return minutes === 0 ? `${totalHours}시간 전` : `${totalHours}시간 ${minutes}분 전`;
+      }
+
+      const totalDays = Math.floor(totalHours / 24);
+      const hours = totalHours % 24;
+
+      if (totalDays < 7) {
+        return hours === 0 ? `${totalDays}일 전` : `${totalDays}일 ${hours}시간 전`;
+      }
+
+      const totalWeeks = Math.floor(totalDays / 7);
+      const days = totalDays % 7;
+
+      if (totalWeeks < 5) {
+        return days === 0 ? `${totalWeeks}주 전` : `${totalWeeks}주 ${days}일 전`;
+      }
+
+      const totalMonths = Math.floor(totalDays / 30);
+
+      if (totalMonths < 12) {
+        const remainingDays = totalDays % 30;
+        return remainingDays === 0
+          ? `${totalMonths}개월 전`
+          : `${totalMonths}개월 ${remainingDays}일 전`;
+      }
+
+      const totalYears = Math.floor(totalDays / 365);
+
+      if (totalYears === 0) {
+        return `${totalDays}일 전`;
+      }
+
+      return `${totalYears}년 이상 전`;
+    },
+    [currentTime],
+  );
+
   // 검색 실행 함수 (버튼 클릭 또는 엔터키)
   const executeSearch = useCallback(() => {
     // 검색어 설정만 하고, useEffect가 자동으로 검색을 트리거함
@@ -267,6 +432,79 @@ export default function VisitorFlowsTable({ websiteId }: { websiteId: string }) 
     }
   }, []);
 
+  const handleStartDateInputChange = useCallback(
+    (value: string) => {
+      if (!value) {
+        return;
+      }
+
+      const nextStartRaw = new Date(value);
+
+      if (Number.isNaN(nextStartRaw.getTime())) {
+        return;
+      }
+
+      const nextStart = startOfDay(nextStartRaw);
+      let nextEnd = endDate;
+
+      if (nextStart.getTime() > endDate.getTime()) {
+        nextEnd = endOfDay(nextStartRaw);
+        setEndDate(nextEnd);
+      }
+
+      setStartDate(nextStart);
+      setDateRange(`range:${nextStart.getTime()}:${nextEnd.getTime()}`);
+    },
+    [endDate],
+  );
+
+  const handleEndDateInputChange = useCallback(
+    (value: string) => {
+      if (!value) {
+        return;
+      }
+
+      const nextEndRaw = new Date(value);
+
+      if (Number.isNaN(nextEndRaw.getTime())) {
+        return;
+      }
+
+      const nextEnd = endOfDay(nextEndRaw);
+      let nextStart = startDate;
+
+      if (startDate.getTime() > nextEnd.getTime()) {
+        nextStart = startOfDay(nextEndRaw);
+        setStartDate(nextStart);
+      }
+
+      setEndDate(nextEnd);
+      setDateRange(`range:${nextStart.getTime()}:${nextEnd.getTime()}`);
+    },
+    [startDate],
+  );
+
+  const resetFilters = useCallback(() => {
+    const today = new Date();
+    const todayStart = startOfDay(today);
+    const todayEnd = endOfDay(today);
+
+    setSearchInput('');
+    setSearchTerm('');
+    setSelectedCountry('');
+    setExcludeShortVisits(false);
+    setDateRange('today');
+    setStartDate(todayStart);
+    setEndDate(todayEnd);
+    setPage(1);
+    setData([]);
+    setHasMore(true);
+
+    if (typeof window !== 'undefined') {
+      window.localStorage.removeItem(FILTER_STORAGE_KEY);
+    }
+  }, []);
+
   // 국가 클릭 핸들러
   const handleCountryClick = useCallback(
     (countryCode: string) => {
@@ -282,6 +520,10 @@ export default function VisitorFlowsTable({ websiteId }: { websiteId: string }) 
   // 국가 필터 변경 핸들러
   const handleCountryFilterChange = useCallback((value: string) => {
     setSelectedCountry(value);
+  }, []);
+
+  const handleDurationFilterChange = useCallback((checked: boolean) => {
+    setExcludeShortVisits(checked);
   }, []);
 
   // 정렬 처리 함수
@@ -418,7 +660,29 @@ export default function VisitorFlowsTable({ websiteId }: { websiteId: string }) 
 
         {/* 필터 섹션 추가 */}
         <div className={styles.filters}>
-          <div className={styles.countryFilter}>
+          <div className={`${styles.filterGroup} ${styles.dateFilterGroup}`}>
+            <span className={styles.filterLabel}>날짜 범위</span>
+            <div className={styles.dateFilters}>
+              <input
+                type="date"
+                value={format(startDate, 'yyyy-MM-dd')}
+                max={format(endDate, 'yyyy-MM-dd')}
+                onChange={e => handleStartDateInputChange(e.target.value)}
+                className={styles.dateInput}
+              />
+              <span className={styles.dateSeparator}>~</span>
+              <input
+                type="date"
+                value={format(endDate, 'yyyy-MM-dd')}
+                min={format(startDate, 'yyyy-MM-dd')}
+                onChange={e => handleEndDateInputChange(e.target.value)}
+                className={styles.dateInput}
+              />
+            </div>
+          </div>
+
+          <div className={`${styles.filterGroup} ${styles.countryFilter}`}>
+            <span className={styles.filterLabel}>국가</span>
             <select
               value={selectedCountry}
               onChange={e => handleCountryFilterChange(e.target.value)}
@@ -432,7 +696,9 @@ export default function VisitorFlowsTable({ websiteId }: { websiteId: string }) 
               ))}
             </select>
           </div>
-          <div className={styles.searchFilter}>
+
+          <div className={`${styles.filterGroup} ${styles.searchFilter}`}>
+            <span className={styles.filterLabel}>검색</span>
             <div className={styles.searchWrapper}>
               <TextField
                 value={searchInput}
@@ -453,10 +719,21 @@ export default function VisitorFlowsTable({ websiteId }: { websiteId: string }) 
               >
                 {loading && searchTerm ? '검색 중...' : '검색'}
               </button>
+              <button className={styles.resetButton} onClick={resetFilters} disabled={loading}>
+                초기화
+              </button>
             </div>
             {searchTerm && (
               <div className={styles.searchInfo}>&quot;{searchTerm}&quot; 검색 결과</div>
             )}
+            <label className={styles.durationFilter}>
+              <input
+                type="checkbox"
+                checked={excludeShortVisits}
+                onChange={e => handleDurationFilterChange(e.target.checked)}
+              />
+              <span>체류 1분 이상만 보기</span>
+            </label>
           </div>
         </div>
 
@@ -486,57 +763,82 @@ export default function VisitorFlowsTable({ websiteId }: { websiteId: string }) 
               </tr>
             </thead>
             <tbody>
-              {data.length === 0 ? (
+              {filteredData.length === 0 ? (
                 <tr>
                   <td colSpan={7} className={styles.noData}>
-                    데이터가 없습니다
+                    {isFilteredResultEmpty
+                      ? '체류 시간 1분 이상 조건을 만족하는 데이터가 없습니다'
+                      : '데이터가 없습니다'}
                   </td>
                 </tr>
               ) : (
-                data.map((flow, index) => (
-                  <tr
-                    key={`${flow.ip}-${flow.date}-${index}`}
-                    onClick={() => handleRowClick(flow)}
-                    className={styles.clickable}
-                  >
-                    <td className={styles.dateCell}>
-                      <span className={styles.dateText}>
-                        {format(new Date(flow.date), 'MM-dd')}
-                      </span>
-                      {flow.firstVisitTime && (
-                        <span className={styles.timeText}>{flow.firstVisitTime}</span>
-                      )}
-                    </td>
-                    <td className={styles.country}>
-                      <div
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: '8px',
-                          cursor: 'pointer',
-                          opacity: selectedCountry && selectedCountry !== flow.country ? 0.5 : 1,
-                        }}
-                        onClick={e => {
-                          e.stopPropagation();
-                          handleCountryClick(flow.country);
-                        }}
-                        title="클릭하여 이 국가만 보기"
-                      >
-                        <TypeIcon type="country" value={flow.country?.toLowerCase()} />
-                        <span>
-                          {countryNames[flow.country?.toUpperCase()] ||
-                            flow.country ||
-                            '알 수 없음'}
+                filteredData.map((flow, index) => {
+                  const firstVisitRelative = formatRelativeTimeLabel(
+                    flow.firstVisit ?? flow.firstVisitAt ?? flow.date,
+                  );
+                  const lastActivityRelative = formatRelativeTimeLabel(
+                    flow.lastActivity ?? flow.lastActivityAt,
+                  );
+
+                  return (
+                    <tr
+                      key={`${flow.ip}-${flow.date}-${index}`}
+                      onClick={() => handleRowClick(flow)}
+                      className={styles.clickable}
+                    >
+                      <td className={styles.dateCell}>
+                        <span className={styles.dateText}>
+                          {format(new Date(flow.date), 'MM-dd')}
                         </span>
-                      </div>
-                    </td>
-                    <td className={styles.ip}>{formatIP(flow.ip)}</td>
-                    <td className={styles.referrer}>{formatReferrer(flow)}</td>
-                    <td className={styles.lastPage}>{flow.lastPage}</td>
-                    <td>{formatDuration(flow.duration)}</td>
-                    <td>{flow.pageCount}</td>
-                  </tr>
-                ))
+                        {flow.firstVisitTime && (
+                          <span className={styles.timeText}>{flow.firstVisitTime}</span>
+                        )}
+                        {(firstVisitRelative || lastActivityRelative) && (
+                          <div className={styles.relativeTimes}>
+                            {firstVisitRelative && (
+                              <span className={styles.relativeItem}>
+                                첫 방문 {firstVisitRelative}
+                              </span>
+                            )}
+                            {lastActivityRelative && (
+                              <span className={styles.relativeItem}>
+                                마지막 활동 {lastActivityRelative}
+                              </span>
+                            )}
+                          </div>
+                        )}
+                      </td>
+                      <td className={styles.country}>
+                        <div
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '8px',
+                            cursor: 'pointer',
+                            opacity: selectedCountry && selectedCountry !== flow.country ? 0.5 : 1,
+                          }}
+                          onClick={e => {
+                            e.stopPropagation();
+                            handleCountryClick(flow.country);
+                          }}
+                          title="클릭하여 이 국가만 보기"
+                        >
+                          <TypeIcon type="country" value={flow.country?.toLowerCase()} />
+                          <span>
+                            {countryNames[flow.country?.toUpperCase()] ||
+                              flow.country ||
+                              '알 수 없음'}
+                          </span>
+                        </div>
+                      </td>
+                      <td className={styles.ip}>{formatIP(flow.ip)}</td>
+                      <td className={styles.referrer}>{formatReferrer(flow)}</td>
+                      <td className={styles.lastPage}>{flow.lastPage}</td>
+                      <td>{formatDuration(flow.duration)}</td>
+                      <td>{flow.pageCount}</td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
@@ -555,21 +857,21 @@ export default function VisitorFlowsTable({ websiteId }: { websiteId: string }) 
                 <span>더 불러오는 중...</span>
               </div>
             )}
-            {!loadingMore && !hasMore && data.length > 0 && (
+            {!loadingMore && !hasMore && filteredData.length > 0 && (
               <div className={styles.endMessage}>모든 데이터를 불러왔습니다</div>
             )}
           </div>
         )}
 
         {/* 검색 결과 표시 */}
-        {searchTerm && !loading && data.length === 0 && (
+        {searchTerm && !loading && filteredData.length === 0 && (
           <div className={styles.noSearchResults}>
             &quot;{searchTerm}&quot;에 대한 검색 결과가 없습니다
           </div>
         )}
 
         {/* 검색 중일 때 로딩 표시 */}
-        {loading && searchTerm && data.length === 0 && (
+        {loading && searchTerm && filteredData.length === 0 && (
           <div className={styles.searchOverlay}>
             <LoadingButton isLoading />
             <span>검색 중...</span>

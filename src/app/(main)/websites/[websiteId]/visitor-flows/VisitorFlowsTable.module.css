@@ -33,10 +33,28 @@
   flex-wrap: wrap;
 }
 
+.filterGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.filterLabel {
+  font-size: 0.75rem;
+  color: var(--font-color300);
+  font-weight: 600;
+}
+
+.dateFilterGroup {
+  flex: 1 1 260px;
+  min-width: 240px;
+}
+
 .dateFilters {
   display: flex;
   align-items: center;
   gap: 10px;
+  flex-wrap: wrap;
 }
 
 .dateInput {
@@ -48,6 +66,7 @@
   font-size: 0.9rem;
   outline: none;
   transition: border-color 0.2s;
+  min-width: 150px;
 }
 
 .dateInput:focus {
@@ -61,6 +80,7 @@
 
 .countryFilter {
   min-width: 200px;
+  flex: 0 1 200px;
 }
 
 .countrySelect {
@@ -85,11 +105,8 @@
 }
 
 .searchFilter {
-  flex: 1;
-  min-width: 300px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+  flex: 1 1 320px;
+  min-width: 280px;
 }
 
 .searchWrapper {
@@ -121,6 +138,45 @@
 .searchButton:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+.resetButton {
+  padding: 8px 12px;
+  background: var(--base100);
+  color: var(--font-color200);
+  border: 1px solid var(--base300);
+  border-radius: var(--border-radius);
+  font-size: 0.85rem;
+  cursor: pointer;
+  transition: background-color 0.2s, color 0.2s, border-color 0.2s, opacity 0.2s;
+  white-space: nowrap;
+}
+
+.resetButton:hover:not(:disabled) {
+  background: var(--base200);
+  color: var(--font-color100);
+  border-color: var(--base400);
+}
+
+.resetButton:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.durationFilter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.85rem;
+  color: var(--font-color200);
+  user-select: none;
+  margin-top: 6px;
+}
+
+.durationFilter input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--primary400);
 }
 
 .clearButton {
@@ -227,7 +283,7 @@
 .dateCell {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
 }
 
 .dateText {
@@ -238,6 +294,18 @@
 .timeText {
   font-size: 0.78rem;
   color: var(--font-color300);
+}
+
+.relativeTimes {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.75rem;
+  color: var(--font-color300);
+}
+
+.relativeItem {
+  line-height: 1.2;
 }
 
 .noData {

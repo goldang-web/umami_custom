@@ -42,10 +42,12 @@ export function ListTable({
 
   const getRow = (row: { x: any; y: any; z: any; bounce_rate?: number }, index: number) => {
     const { x: label, y: value, z: percent, bounce_rate } = row;
+    const rawKey = row?.key ?? row?.id ?? row?.x ?? label;
+    const rowKey = typeof rawKey === 'string' && rawKey.length > 0 ? rawKey : `row-${index}`;
 
     return (
       <AnimatedRow
-        key={label}
+        key={rowKey}
         label={renderLabel ? renderLabel(row, index) : label ?? formatMessage(labels.unknown)}
         value={value}
         percent={percent}
