@@ -25,7 +25,7 @@ export function displayDomain(value: string): string {
   }
 
   try {
-    return mapDomainLabels(trimmed, toUnicode);
+    return trimmed.replace(/xn--[a-z0-9-]+/gi, label => toUnicode(label));
   } catch {
     return trimmed;
   }

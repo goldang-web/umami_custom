@@ -5,6 +5,7 @@ import MetricsTable, { MetricsTableProps } from './MetricsTable';
 import FilterButtons from '@/components/common/FilterButtons';
 import thenby from 'thenby';
 import { GROUPED_DOMAINS } from '@/lib/constants';
+import { displayDomain } from '@/lib/domain';
 import { Flexbox, Icon, Text, Icons, useToasts } from 'react-basics';
 import { useState, useEffect, MouseEvent } from 'react';
 import styles from './ReferrersTable.module.css';
@@ -353,6 +354,7 @@ export function ReferrersTable({
     if (currentView === 'domain-summary') {
       if (data.isSummaryDomain) {
         const domain = data.domain;
+        const domainLabel = displayDomain(domain);
         const isExpanded = expandedSummaryDomains.has(domain);
         const canExpand = data.canExpand;
 
@@ -363,8 +365,8 @@ export function ReferrersTable({
                 isExpanded,
                 canExpand,
                 onToggle: () => toggleSummaryDomain(domain),
-                expandLabel: `${domain} 도메인 펼치기`,
-                collapseLabel: `${domain} 도메인 접기`,
+                expandLabel: `${domainLabel} 도메인 펼치기`,
+                collapseLabel: `${domainLabel} 도메인 접기`,
               })}
               <FilterLink
                 id="host"
@@ -372,7 +374,7 @@ export function ReferrersTable({
                 label={
                   <Flexbox alignItems="center" gap={10}>
                     <Favicon domain={domain} />
-                    <Text style={{ fontWeight: 'bold' }}>{domain}</Text>
+                    <Text style={{ fontWeight: 'bold' }}>{domainLabel}</Text>
                   </Flexbox>
                 }
               />
@@ -384,7 +386,7 @@ export function ReferrersTable({
                 rel="noopener noreferrer"
                 className={styles.iconButton}
                 onClick={e => e.stopPropagation()}
-                aria-label={`${domain} 새 창으로 열기`}
+                aria-label={`${domainLabel} 새 창으로 열기`}
               >
                 <Icon size="sm">
                   <Icons.External />
@@ -394,11 +396,11 @@ export function ReferrersTable({
                 type="button"
                 onClick={e => {
                   e.stopPropagation();
-                  copyToClipboard(domain);
+                  copyToClipboard(domainLabel);
                 }}
                 className={styles.iconButton}
-                title={`Copy ${domain}`}
-                aria-label={`${domain} 복사`}
+                title={`Copy ${domainLabel}`}
+                aria-label={`${domainLabel} 복사`}
               >
                 <Icon size="sm">
                   <Icons.Copy />
@@ -415,7 +417,7 @@ export function ReferrersTable({
         const isExpanded = expandedSummarySources.has(`${domain}:${sourceKey}`);
         const canExpand = data.canExpand;
         const isDirectSource = data.isDirectSource;
-        const label = isDirectSource ? DIRECT_LABEL : data.sourceLabel;
+        const label = isDirectSource ? DIRECT_LABEL : displayDomain(data.sourceLabel);
         const filterKey = data.filterId || 'referrer';
         const filterValue = data.filterValue || data.sourceLabel;
 
@@ -447,11 +449,11 @@ export function ReferrersTable({
                     type="button"
                     onClick={e => {
                       e.stopPropagation();
-                      copyToClipboard(data.sourceLabel);
+                      copyToClipboard(label);
                     }}
                     className={styles.iconButton}
-                    title={`Copy ${data.sourceLabel}`}
-                    aria-label={`${data.sourceLabel} 복사`}
+                    title={`Copy ${label}`}
+                    aria-label={`${label} 복사`}
                   >
                     <Icon size="sm">
                       <Icons.Copy />
@@ -466,6 +468,7 @@ export function ReferrersTable({
 
       if (data.isSummaryHost) {
         const label = data.hostLabel || data.x;
+        const displayLabel = displayDomain(label);
 
         return (
           <div className={styles.subSubItem}>
@@ -478,7 +481,7 @@ export function ReferrersTable({
                   expandLabel: 'host-toggle',
                   collapseLabel: 'host-toggle',
                 })}
-                <FilterLink id="host" value={label} label={label}>
+                <FilterLink id="host" value={label} label={displayLabel}>
                   <Favicon domain={label} />
                 </FilterLink>
               </div>
@@ -487,11 +490,11 @@ export function ReferrersTable({
                   type="button"
                   onClick={e => {
                     e.stopPropagation();
-                    copyToClipboard(label);
+                    copyToClipboard(displayLabel);
                   }}
                   className={styles.iconButton}
-                  title={`Copy ${label}`}
-                  aria-label={`${label} 복사`}
+                  title={`Copy ${displayLabel}`}
+                  aria-label={`${displayLabel} 복사`}
                 >
                   <Icon size="sm">
                     <Icons.Copy />
@@ -510,6 +513,7 @@ export function ReferrersTable({
       if (data.isDomain) {
         const isExpanded = expandedDomains.has(data.domain);
         const isDirectDomain = data.domain === DIRECT_KEY;
+        const domainLabel = isDirectDomain ? DIRECT_LABEL : displayDomain(data.domain);
         const showChildrenToggle = data.canExpand;
         return (
           <div className={styles.treeRow}>
@@ -518,8 +522,8 @@ export function ReferrersTable({
                 isExpanded,
                 canExpand: showChildrenToggle,
                 onToggle: () => toggleDomain(data.domain),
-                expandLabel: `${isDirectDomain ? DIRECT_LABEL : data.domain} 도메인 펼치기`,
-                collapseLabel: `${isDirectDomain ? DIRECT_LABEL : data.domain} 도메인 접기`,
+                expandLabel: `${domainLabel} 도메인 펼치기`,
+                collapseLabel: `${domainLabel} 도메인 접기`,
               })}
               <FilterLink
                 id={linkFilterId}
@@ -527,9 +531,7 @@ export function ReferrersTable({
                 label={
                   <Flexbox alignItems="center" gap={10}>
                     <Favicon domain={isDirectDomain ? null : data.domain} />
-                    <Text style={{ fontWeight: 'bold' }}>
-                      {isDirectDomain ? DIRECT_LABEL : data.domain}
-                    </Text>
+                    <Text style={{ fontWeight: 'bold' }}>{domainLabel}</Text>
                   </Flexbox>
                 }
               />
@@ -543,7 +545,7 @@ export function ReferrersTable({
                     rel="noopener noreferrer"
                     className={styles.iconButton}
                     onClick={e => e.stopPropagation()}
-                    aria-label={`${data.domain} 새 창으로 열기`}
+                    aria-label={`${domainLabel} 새 창으로 열기`}
                   >
                     <Icon size="sm">
                       <Icons.External />
@@ -553,11 +555,11 @@ export function ReferrersTable({
                     type="button"
                     onClick={e => {
                       e.stopPropagation();
-                      copyToClipboard(data.domain);
+                      copyToClipboard(domainLabel);
                     }}
                     className={styles.iconButton}
-                    title={`Copy ${data.domain}`}
-                    aria-label={`${data.domain} 복사`}
+                    title={`Copy ${domainLabel}`}
+                    aria-label={`${domainLabel} 복사`}
                   >
                     <Icon size="sm">
                       <Icons.Copy />
@@ -574,7 +576,7 @@ export function ReferrersTable({
         const directKey = data.directGroupKey;
         const isExpanded = expandedDirectGroups.has(directKey);
         const canExpandGroup = Array.isArray(data.childHosts) && data.childHosts.length > 0;
-        const copyValue = data.displayValue || data.x;
+        const copyValue = displayDomain(data.displayValue || data.x);
 
         return (
           <div className={styles.subItem}>
@@ -630,7 +632,7 @@ export function ReferrersTable({
               <FilterLink
                 id={isDirectHost ? 'host' : linkFilterId}
                 value={referrer}
-                label={displayValue || referrer}
+                label={displayDomain(displayValue || referrer)}
               >
                 <Favicon domain={isDirectHost ? referrer : extractDomain(referrer)} />
               </FilterLink>
@@ -640,10 +642,10 @@ export function ReferrersTable({
                   className={styles.iconButton}
                   onClick={e => {
                     e.stopPropagation();
-                    copyToClipboard(copyValue);
+                    copyToClipboard(displayDomain(copyValue));
                   }}
-                  title={`Copy ${copyValue}`}
-                  aria-label={`${copyValue} 복사`}
+                  title={`Copy ${displayDomain(copyValue)}`}
+                  aria-label={`${displayDomain(copyValue)} 복사`}
                 >
                   <Icon size="sm">
                     <Icons.Copy />
@@ -660,11 +662,11 @@ export function ReferrersTable({
     const domain = extractDomain(referrer);
     const displayLabel = isDirectReferrer
       ? isDirectHost && targetLabel
-        ? targetLabel
+        ? displayDomain(targetLabel)
         : DIRECT_LABEL
       : !referrer
       ? formatMessage(labels.none)
-      : targetLabel;
+      : displayDomain(targetLabel);
 
     return (
       <FilterLink
