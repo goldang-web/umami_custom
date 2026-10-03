@@ -11,6 +11,7 @@ import {
 import { useApi, useMessages, useModified } from '@/components/hooks';
 import { DOMAIN_REGEX } from '@/lib/constants';
 import { WebsiteContext } from '@/app/(main)/websites/[websiteId]/WebsiteProvider';
+import { displayDomain, normalizeAllowedDomains } from '@/lib/domain';
 
 function parseAllowedDomains(value?: string | null): string[] {
   if (!value) {
@@ -24,7 +25,7 @@ function parseAllowedDomains(value?: string | null): string[] {
 }
 
 function formatAllowedDomainsForDisplay(value?: string | null): string {
-  return parseAllowedDomains(value).join('\n');
+  return parseAllowedDomains(value).map(displayDomain).join('\n');
 }
 
 function formatAllowedDomainsForSubmit(value?: string | null): string | null {
@@ -34,7 +35,7 @@ function formatAllowedDomainsForSubmit(value?: string | null): string | null {
     return null;
   }
 
-  return domains.join(',');
+  return normalizeAllowedDomains(domains.join(','));
 }
 
 export function WebsiteEditForm({ websiteId, onSave }: { websiteId: string; onSave?: () => void }) {
@@ -104,13 +105,13 @@ export function WebsiteEditForm({ websiteId, onSave }: { websiteId: string; onSa
           <TextField />
         </FormInput>
       </FormRow>
-      <FormRow label="Allowed Domains">
+      <FormRow label="허용 도메인">
         <FormInput data-test="input-allowed-domains" name="allowedDomains">
-          <TextArea rows={5} placeholder="example.com\nshop.io\n*.service.com" />
+          <TextArea rows={5} placeholder="남성전문몰.com\nshop.example.com\n*.service.com" />
         </FormInput>
         <div style={{ fontSize: '12px', color: '#666', marginTop: '8px' }}>
-          각 줄에 하나의 도메인을 입력하세요. 입력한 도메인과 모든 서브도메인이 자동으로 허용됩니다.
-          예: mail.my 입력 시 *.mail.my 모두 허용
+          한글 도메인도 각 줄에 하나씩 입력할 수 있습니다. 입력한 도메인과 모든 서브도메인이
+          자동으로 허용됩니다. 예: 남성전문몰.com
         </div>
       </FormRow>
       <FormButtons>

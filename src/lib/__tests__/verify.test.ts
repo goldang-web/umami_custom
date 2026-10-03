@@ -42,4 +42,12 @@ describe('verifyRequest allowed domains', () => {
     expect(result.allowed).toBe(false);
     expect(result.patterns).toEqual(['otherdomain.space']);
   });
+
+  test('allows a Punycode request when a Korean domain is configured', () => {
+    const request = createRequest('https://xn--q20b73qwlai1rupj.com');
+    const result = verifyRequest(request, '남성전문몰.com');
+
+    expect(result.allowed).toBe(true);
+    expect(result.patterns).toEqual(['xn--q20b73qwlai1rupj.com']);
+  });
 });

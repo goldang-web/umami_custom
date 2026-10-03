@@ -5,6 +5,7 @@ import { uuid } from '@/lib/crypto';
 import { parseRequest } from '@/lib/request';
 import { createWebsite, getUserWebsites } from '@/queries';
 import { pagingParams } from '@/lib/schema';
+import { normalizeAllowedDomains } from '@/lib/domain';
 
 export async function GET(request: Request) {
   const schema = z.object({ ...pagingParams });
@@ -47,7 +48,7 @@ export async function POST(request: Request) {
     createdBy: auth.user.id,
     name,
     domain,
-    allowedDomains,
+    allowedDomains: normalizeAllowedDomains(allowedDomains),
     shareId,
     teamId,
   };

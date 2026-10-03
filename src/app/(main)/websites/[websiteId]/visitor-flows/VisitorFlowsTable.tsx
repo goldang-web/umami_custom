@@ -12,6 +12,7 @@ import ActiveUsers from '@/components/metrics/ActiveUsers';
 import DateFilter from '@/components/input/DateFilter';
 import { parseDateRange } from '@/lib/date';
 import styles from './VisitorFlowsTable.module.css';
+import { displayDomain } from '@/lib/domain';
 
 const FILTER_STORAGE_KEY = 'visitorFlowsFilters';
 const FILTER_STORAGE_VERSION = 1;
@@ -575,8 +576,9 @@ export default function VisitorFlowsTable({ websiteId }: { websiteId: string }) 
         : [value.trim()];
 
       parts.filter(Boolean).forEach(part => {
-        if (list.length === 0 || list[list.length - 1] !== part) {
-          list.push(part);
+        const displayPart = displayDomain(part);
+        if (list.length === 0 || list[list.length - 1] !== displayPart) {
+          list.push(displayPart);
         }
       });
     };

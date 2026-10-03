@@ -4,6 +4,7 @@ import { SHARE_ID_REGEX } from '@/lib/constants';
 import { parseRequest } from '@/lib/request';
 import { ok, json, unauthorized, serverError } from '@/lib/response';
 import { deleteWebsite, getWebsite, updateWebsite } from '@/queries';
+import { normalizeAllowedDomains } from '@/lib/domain';
 
 export async function GET(
   request: Request,
@@ -51,7 +52,12 @@ export async function POST(
   }
 
   try {
-    const website = await updateWebsite(websiteId, { name, domain, allowedDomains, shareId });
+    const website = await updateWebsite(websiteId, {
+      name,
+      domain,
+      allowedDomains: normalizeAllowedDomains(allowedDomains),
+      shareId,
+    });
 
     return Response.json(website);
   } catch (e: any) {

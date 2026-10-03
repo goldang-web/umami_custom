@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import { normalizeDomain } from '@/lib/domain';
 
 /**
  * 도메인 검증 유틸리티
@@ -12,7 +13,7 @@ function parsePatterns(value?: string | null): string[] {
 
   return value
     .split(/[\r\n,]+/)
-    .map(pattern => pattern.trim())
+    .map(pattern => normalizeDomain(pattern))
     .filter(Boolean);
 }
 
@@ -34,6 +35,8 @@ function patternToRegex(pattern: string): RegExp {
  * @returns 허용 여부 (패턴이 비어 있으면 true)
  */
 export function isAllowedHost(hostname: string, patterns: string[]): boolean {
+  const normalizedHostname = normalizeDomain(hostname);
+  const normalizedPatterns = patterns.map(pattern => normalizeDomain(pattern));
   // 디버깅 로그 (NODE_ENV 체크)
   if (process.env.NODE_ENV === 'development' || process.env.DEBUG_DOMAIN_CHECK === 'true') {
     // eslint-disable-next-line no-console
@@ -52,11 +55,11 @@ export function isAllowedHost(hostname: string, patterns: string[]): boolean {
   }
 
   // 각 패턴과 대조
-  for (const pattern of patterns) {
+  for (const pattern of normalizedPatterns) {
     // 와일드카드(*) 포함 여부 확인
     if (pattern.includes('*')) {
       const regex = patternToRegex(pattern);
-      if (regex.test(hostname)) {
+      if (regex.test(normalizedHostname)) {
         if (process.env.NODE_ENV === 'development' || process.env.DEBUG_DOMAIN_CHECK === 'true') {
           // eslint-disable-next-line no-console
           console.log('[isAllowedHost] Matched wildcard pattern:', pattern);
@@ -65,7 +68,7 @@ export function isAllowedHost(hostname: string, patterns: string[]): boolean {
       }
     } else {
       // 정확한 일치 확인 (대소문자 무시)
-      if (hostname.toLowerCase() === pattern.toLowerCase()) {
+      if (normalizedHostname === pattern.toLowerCase()) {
         if (process.env.NODE_ENV === 'development' || process.env.DEBUG_DOMAIN_CHECK === 'true') {
           // eslint-disable-next-line no-console
           console.log('[isAllowedHost] Exact match found:', pattern);
@@ -76,14 +79,14 @@ export function isAllowedHost(hostname: string, patterns: string[]): boolean {
       // 서브도메인 체크: pattern이 "example.com"이고 hostname이 "sub.example.com"인 경우
       // pattern이 메인 도메인이면 모든 서브도메인 허용
       const subdomainCheck = '.' + pattern.toLowerCase();
-      if (hostname.toLowerCase().endsWith(subdomainCheck)) {
+      if (normalizedHostname.endsWith(subdomainCheck)) {
         if (process.env.NODE_ENV === 'development' || process.env.DEBUG_DOMAIN_CHECK === 'true') {
           // eslint-disable-next-line no-console
           console.log('[isAllowedHost] Subdomain match found:', {
             hostname,
             pattern,
             subdomainCheck,
-            endsWith: hostname.toLowerCase().endsWith(subdomainCheck),
+            endsWith: normalizedHostname.endsWith(subdomainCheck),
           });
         }
         return true;

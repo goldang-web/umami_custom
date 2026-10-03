@@ -5,6 +5,7 @@ import { Button, Text, Loading } from 'react-basics';
 import styles from './VisitorDetailModal.module.css';
 import { formatDistance } from 'date-fns';
 import { ko } from 'date-fns/locale';
+import { displayDomain } from '@/lib/domain';
 
 export default function VisitorDetailModal({ isOpen, onClose, visitorData, websiteId }) {
   const [detailedPath, setDetailedPath] = useState([]);
@@ -246,7 +247,9 @@ export default function VisitorDetailModal({ isOpen, onClose, visitorData, websi
                       </div>
 
                       {event.referrerDomain && (
-                        <div className={styles.referrer}>리퍼러: {event.referrerDomain}</div>
+                        <div className={styles.referrer}>
+                          리퍼러: {displayDomain(event.referrerDomain)}
+                        </div>
                       )}
 
                       {event.eventData && (
