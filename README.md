@@ -119,17 +119,84 @@ UMAMI_PORT=3100
 docker compose up -d --build
 ```
 
-서버의 Nginx 등으로 HTTPS 도메인을 연결할 경우 다음처럼 지정합니다.
+## HTTPS 연결 필수 안내
+
+**HTTPS 사이트에는 HTTP 트래킹 코드를 설치하지 마세요.**
+예를 들어 `https://hera119.com`에서 아래 HTTP 주소를 불러오면,
+브라우저가 혼합 콘텐츠(Mixed Content)로 스크립트를 차단하여 추적되지 않습니다.
+
+```text
+http://서버IP:9999/script.js
+```
+
+해결 방법은 Umami 서버에 전용 도메인과 HTTPS 인증서를 연결하는 것입니다.
+IP 주소 앞의 http를 https로 바꾸는 것만으로는 해결되지 않습니다.
+
+### 예시: state.hera119.com 연결
+
+1. DNS에 A 레코드 `state`를 추가하고 분석 서버의 공인 IP를 지정합니다.
+2. DNS가 올바른 서버를 가리키는지 확인합니다.
+3. 서버 방화벽과 호스팅 보안 그룹에서 80번과 443번 포트를 허용합니다.
+4. 기존 웹서버와 포트를 확인하고 Nginx에 전용 도메인 설정을 추가합니다.
+5. Nginx는 `http://127.0.0.1:9999`의 앱으로 요청을 전달합니다.
+6. Let’s Encrypt 등으로 해당 도메인의 인증서와 자동 갱신을 설정합니다.
+7. HTTPS 접속과 script.js 응답, 실제 방문 수집을 확인합니다.
+
+서버에 Nginx나 Apache, Caddy 등이 이미 있다면 기존 구성을 활용하세요.
+기존 서비스 설정을 덮어쓰거나 같은 포트에 다른 웹서버를 중복 실행하지 마세요.
+이 예시는 웹서버가 Docker 컨테이너 밖의 Ubuntu 호스트에서 실행되는 구성입니다.
+
+프로젝트 폴더의 `.env`에 다음 두 항목을 설정합니다.
+기존 파일이 있다면 다른 값을 보존하고 해당 항목만 변경합니다.
 
 ```dotenv
 UMAMI_BIND_ADDRESS=127.0.0.1
-UMAMI_PORT=3100
+UMAMI_PORT=9999
 ```
 
-호스트의 Nginx는 `http://127.0.0.1:3100`으로 프록시합니다.
-기존 웹서버 설정을 유지하며 전용 도메인과 HTTPS 인증서를 추가하세요.
-프록시는 원래 Host, X-Forwarded-For, X-Forwarded-Proto를 전달해야 합니다.
-HTTPS 웹사이트의 추적 스크립트에도 HTTPS 분석 도메인이 필요합니다.
+반영 명령은 다음과 같습니다.
+
+```bash
+docker compose up -d --build
+```
+
+Nginx는 원래 Host, X-Forwarded-For, X-Forwarded-Proto를 전달해야 합니다.
+외부 접속은 HTTPS의 443번 포트를 사용하고,
+9999번은 서버 내부 프록시 연결에만 사용합니다.
+이 설정 이후 외부에서 `http://서버IP:9999`로 직접 접속할 수 없는 것은 정상입니다.
+
+### HTTPS 주소로 접속해서 트래킹 코드 복사
+
+브라우저에서 `https://state.hera119.com`으로 Umami에 접속합니다.
+설정의 Tracking code 탭에서 코드를 다시 복사하면 기본적으로 다음처럼 생성됩니다.
+
+```html
+<script
+  defer
+  src="https://state.hera119.com/script.js"
+  data-website-id="대시보드에서-발급된-사이트-ID"
+></script>
+```
+
+기본 설정에서는 현재 Umami에 접속한 주소를 기준으로 코드가 생성됩니다.
+HTTP IP 주소로 접속하면 HTTP 코드가 나오므로 HTTPS 도메인으로 접속하세요.
+별도의 hostUrl이나 전체 URL 형태의 트래커 이름을 지정했다면 그 설정이 우선합니다.
+이미 사이트에 설치한 HTTP 코드는 자동으로 바뀌지 않으므로 직접 교체해야 합니다.
+Website ID와 기존 DB 데이터는 그대로 유지됩니다.
+
+Domain과 허용 도메인에는 방문을 수집할 사이트인 `hera119.com`을 사용합니다.
+분석 서버 주소인 `state.hera119.com`으로 바꿀 필요는 없습니다.
+허용 도메인을 비우면 같은 사이트 ID로 여러 도메인에서 수집할 수 있습니다.
+입력하면 해당 도메인과 그 하위 도메인으로 수집 출처를 제한합니다.
+
+### 서버 AI에게 요청할 작업
+
+> 이 README의 HTTPS 연결 절차를 진행해줘.
+> state.hera119.com의 DNS가 이 서버 IP를 가리키는지 먼저 확인해줘.
+> 기존 서비스에 영향 없이 웹서버에서 로컬 9999번의 Umami로 연결하고,
+> HTTPS 인증서와 자동 갱신을 설정해줘.
+> 호스트의 9999번은 127.0.0.1에만 바인딩해줘.
+> 최종적으로 HTTPS 대시보드, script.js, 추적 요청과 방문 기록까지 확인해줘.
 
 ## 코드 업데이트
 
