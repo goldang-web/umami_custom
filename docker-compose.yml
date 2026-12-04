@@ -1,36 +1,39 @@
----
 services:
   umami:
-    image: ghcr.io/umami-software/umami:postgresql-latest
+    build: .
     ports:
-      - "3000:3000"
+      - '${UMAMI_BIND_ADDRESS:-0.0.0.0}:${UMAMI_PORT:-9999}:3000'
     environment:
-      DATABASE_URL: postgresql://umami:umami@db:5432/umami
+      DATABASE_URL: postgresql://admin:admin@db:5432/umami
+      DIRECT_DATABASE_URL: postgresql://admin:admin@db:5432/umami
       DATABASE_TYPE: postgresql
-      APP_SECRET: replace-me-with-a-random-string
+    volumes:
+      - umami-runtime:/app/runtime
     depends_on:
       db:
         condition: service_healthy
     init: true
-    restart: always
+    restart: unless-stopped
     healthcheck:
-      test: ["CMD-SHELL", "curl http://localhost:3000/api/heartbeat"]
-      interval: 5s
+      test: ['CMD', 'curl', '--fail', '--silent', 'http://localhost:3000/api/heartbeat']
+      interval: 30s
       timeout: 5s
+      start_period: 120s
       retries: 5
   db:
     image: postgres:15-alpine
     environment:
       POSTGRES_DB: umami
-      POSTGRES_USER: umami
-      POSTGRES_PASSWORD: umami
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: admin
     volumes:
       - umami-db-data:/var/lib/postgresql/data
-    restart: always
+    restart: unless-stopped
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      test: ['CMD-SHELL', 'pg_isready -U admin -d umami']
       interval: 5s
       timeout: 5s
-      retries: 5
+      retries: 20
 volumes:
   umami-db-data:
+  umami-runtime:

@@ -5,3 +5,10 @@ Dockerfile
 .DS_Store
 node_modules
 .idea
+.env
+.env.*
+.next
+geo
+prisma
+coverage
+*.log
